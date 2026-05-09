@@ -24,41 +24,36 @@ async def set_request_forcesub(enabled: bool):
 # 🔥 REQUEST HOLD & LEAVE BYPASS LOGIC 🔥
 # ==========================================
 
-# 1. JAise hi banda request bhejega, bina approve kiye usko access de do
 @Bot.on_chat_join_request(filters.group | filters.channel)
 async def save_request_access(client: Bot, message: ChatJoinRequest):
     chat_id = message.chat.id
     user_id = message.from_user.id
     
-    # Request approve NAHI kar rahe (hold pe rakhenge backup ke liye)
-    # Bas database me save kar rahe hain taki Try Again dabane par link mil jaye
+    # Request aate hi hold pe rakhenge par db me dalenge taki link mil jaye
     await req_db.update_one(
         {"user_id": user_id},
         {"$addToSet": {"channels": chat_id}},
         upsert=True
     )
 
-# 2. Agar banda chalaaki karke Leave/Ban hota hai, toh uska access cheen lo
+# Background leave monitor
 @Bot.on_chat_member_updated()
 async def remove_access_on_leave(client: Bot, update: ChatMemberUpdated):
     chat_id = update.chat.id
+    user = update.from_user
     new_member = update.new_chat_member
     
-    if not new_member:
+    if not user or not new_member:
         return
         
-    # Agar usne channel leave kiya ya ban hua
     if new_member.status in [ChatMemberStatus.LEFT, ChatMemberStatus.BANNED]:
-        user_id = new_member.user.id
-        
-        # Database se uska access uda do
         await req_db.update_one(
-            {"user_id": user_id},
+            {"user_id": user.id},
             {"$pull": {"channels": chat_id}}
         )
 
 # ==========================================
-# 🔥 MAIN FSUB CHECKER 🔥
+# 🔥 MAIN FSUB CHECKER (WITH LIVE API CHECK) 🔥
 # ==========================================
 async def check_fsub(client: Bot, message: Message):
     user_id = message.from_user.id
@@ -73,23 +68,30 @@ async def check_fsub(client: Bot, message: Message):
     not_joined_channels = []
     is_req_mode = await get_request_forcesub()
 
-    # Database se check karna ki bande ne request daali hai kya
+    # DB fetch karna zaroori hai pending requests ke liye
     pending_doc = await req_db.find_one({"user_id": user_id})
     pending_channels = pending_doc.get("channels", []) if pending_doc else []
 
     for channel_id in fsub_channels:
-        # AGAR USER NE REQUEST BHEJ DI HAI, TOH FSUB BYPASS KARO
-        if channel_id in pending_channels:
-            continue
-
         try:
+            # 1. LIVE CHECK: Agar user actually channel se nikal gaya hai
             member = await client.get_chat_member(channel_id, user_id)
             if member.status in [ChatMemberStatus.BANNED, ChatMemberStatus.RESTRICTED, ChatMemberStatus.LEFT]:
+                # User chalaaki se leave kar gaya! Turant uski request history DB se uda do
+                await req_db.update_one({"user_id": user_id}, {"$pull": {"channels": channel_id}})
                 not_joined_channels.append(channel_id)
+                
         except UserNotParticipant:
-            not_joined_channels.append(channel_id)
+            # 2. Agar Telegram bole Not Participant, toh dekho ki Request Hold pe hai kya?
+            if channel_id in pending_channels:
+                continue # Request Hold pe hai, bypass karne do
+            else:
+                not_joined_channels.append(channel_id) # Join nahi kiya, block karo
+                
         except Exception as e:
-            continue
+            # 3. Kisi aur error (jaise admin rights na hona) ki sthiti me
+            if channel_id not in pending_channels:
+                not_joined_channels.append(channel_id)
 
     if not_joined_channels:
         buttons = []
@@ -183,7 +185,7 @@ async def add_forcesub(client: Bot, message: Message):
 
 @Bot.on_message(filters.command('del_fsub') & filters.private & is_owner_or_admin)
 async def delete_all_forcesub(client: Bot, message: Message):
-    pro = await message.reply("<b><i>Pʀᴏssᴇssɪɴɢ....</i></b>", quote=True)
+    pro = await message.reply("<b><i>Pʀᴏᴄᴇssɪɴɢ....</i></b>", quote=True)
     channels = await get_fsub_channels()
     fsubs = message.text.split()[1:]
 
