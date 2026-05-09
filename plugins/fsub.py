@@ -39,26 +39,28 @@ async def check_fsub(client: Bot, message: Message):
     not_joined_channels = []
     is_req_mode = await get_request_forcesub()
 
-    # DB fetch karo bypass walon ke liye (Data check.py se aayega)
+    # DB fetch karo bypass walon ke liye
     pending_doc = await req_db.find_one({"user_id": user_id})
     pending_channels = pending_doc.get("channels", []) if pending_doc else []
 
     for channel_id in fsub_channels:
         try:
-            # 1. HUMESHA PEHLE LIVE API CHECK KARO!
             member = await client.get_chat_member(channel_id, user_id)
             
-            if member.status in [ChatMemberStatus.LEFT, ChatMemberStatus.BANNED, ChatMemberStatus.RESTRICTED]:
-                not_joined_channels.append(channel_id)
-            else:
+            # Agar proper member/admin hai toh thik hai
+            if member.status in [ChatMemberStatus.MEMBER, ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.OWNER]:
                 continue
+            else:
+                # Agar chalaaki se Leave kiya hai (LEFT, BANNED walo ko block)
+                not_joined_channels.append(channel_id)
                 
         except UserNotParticipant:
-            # 2. Agar API ne kaha Not Participant, TAB dekho Bypass DB
+            # Telegram API ne UserNotParticipant diya
+            # Ab hum dekhenge ki kya iski Request Hold pe hai?
             if channel_id in pending_channels:
-                continue # Request Hold me hai -> Pass
+                continue 
             else:
-                not_joined_channels.append(channel_id) # Join hi nahi kiya -> Block
+                not_joined_channels.append(channel_id) 
                 
         except Exception as e:
             if channel_id not in pending_channels:
