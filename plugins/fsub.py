@@ -1,4 +1,4 @@
-# +++ Modified By Yato [telegram username: @i_killed_my_clan & @ProYato] +++ # aNDI BANDI SANDI JISNE BHI CREDIT HATAYA USKI BANDI RAndi 
+# +++ Modified By Yato [telegram username: @i_killed_my_clan & @ProYato] +++ 
 import asyncio
 from pyrogram import filters, Client
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
@@ -9,41 +9,37 @@ from helper_func import is_owner_or_admin, is_admin
 from config import OWNER_ID
 from database.database import add_fsub_channel, remove_fsub_channel, get_fsub_channels, database
 
-# --- FOR REQ_FSUB TOGGLE DB ---
+# --- DATABASES ---
 fsub_settings_col = database['fsub_settings']
 rqst_fsub_data = database['request_forcesub']
 rqst_fsub_Channel_data = database['request_forcesub_channel']
 store_reqLink_data = database['store_reqLink']
+req_db = database['pending_requests']  # <-- Isse Try Again bypass hoga!
 
-    # Get all available channel IDs in store_reqLink_data
-async def get_reqLink_channels(self):
-        # Retrieve all documents from store_reqLink_data
-        channel_docs = await self.store_reqLink_data.find().to_list(length=None)
-        # Extract the channel IDs from the documents
-        channel_ids = [doc['_id'] for doc in channel_docs]
-        return channel_ids
+# Get all available channel IDs in store_reqLink_data (Fixed 'self' error)
+async def get_reqLink_channels():
+    channel_docs = await store_reqLink_data.find().to_list(length=None)
+    channel_ids = [doc['_id'] for doc in channel_docs]
+    return channel_ids
 
-    # Get the stored link for a specific channel
-async def get_stored_reqLink(self, channel_id: int):
-        # Retrieve the stored link for a specific channel_id from store_reqLink_data
-        data = await self.store_reqLink_data.find_one({'_id': channel_id})
-        if data:
-            return data.get('link')
-        return None
+# Get the stored link for a specific channel
+async def get_stored_reqLink(channel_id: int):
+    data = await store_reqLink_data.find_one({'_id': channel_id})
+    if data:
+        return data.get('link')
+    return None
 
-    # Set (or update) the stored link for a specific channel
-async def store_reqLink(self, channel_id: int, link: str):
-        # Insert or update the link for the channel_id in store_reqLink_data
-        await self.store_reqLink_data.update_one(
-            {'_id': channel_id}, 
-            {'$set': {'link': link}}, 
-            upsert=True
-        )
+# Set (or update) the stored link for a specific channel
+async def store_reqLink(channel_id: int, link: str):
+    await store_reqLink_data.update_one(
+        {'_id': channel_id}, 
+        {'$set': {'link': link}}, 
+        upsert=True
+    )
 
-    # Delete the stored link and the channel from store_reqLink_data
-async def del_stored_reqLink(self, channel_id: int):
-        # Delete the document with the channel_id in store_reqLink_data
-        await self.store_reqLink_data.delete_one({'_id': channel_id})
+# Delete the stored link and the channel from store_reqLink_data
+async def del_stored_reqLink(channel_id: int):
+    await store_reqLink_data.delete_one({'_id': channel_id})
         
 async def get_request_forcesub():
     doc = await fsub_settings_col.find_one({"_id": "req_fsub_mode"})
@@ -67,16 +63,27 @@ async def check_fsub(client: Bot, message: Message):
     not_joined_channels = []
     is_req_mode = await get_request_forcesub()
 
+    # DB fetch karo pending requests walon ke liye
+    pending_doc = await req_db.find_one({"user_id": user_id})
+    pending_channels = pending_doc.get("channels", []) if pending_doc else []
+
     for channel_id in fsub_channels:
         try:
             member = await client.get_chat_member(channel_id, user_id)
             if member.status in [ChatMemberStatus.BANNED, ChatMemberStatus.RESTRICTED, ChatMemberStatus.LEFT]:
+                # Chalaaki se leave kiya toh DB saaf karo
+                if channel_id in pending_channels:
+                    await req_db.update_one({"user_id": user_id}, {"$pull": {"channels": channel_id}})
                 not_joined_channels.append(channel_id)
         except UserNotParticipant:
-            not_joined_channels.append(channel_id)
+            # TRY AGAIN BYPASS YAHAN HAI 👇
+            if channel_id in pending_channels:
+                continue # Request bhej di hai, toh aage badhne do!
+            else:
+                not_joined_channels.append(channel_id)
         except Exception as e:
-            print(f"FSub Check Error for channel {channel_id}: {e}")
-            continue
+            if channel_id not in pending_channels:
+                not_joined_channels.append(channel_id)
 
     if not_joined_channels:
         buttons = []
@@ -107,7 +114,7 @@ async def check_fsub(client: Bot, message: Message):
 
         reply_markup = InlineKeyboardMarkup(buttons)
         await message.reply_photo(
-            photo="https://telegra.ph/file/f3d3aff9ec422158feb05-d2180e3665e0ac4d32.jpg", # Config wala image 
+            photo="https://telegra.ph/file/f3d3aff9ec422158feb05-d2180e3665e0ac4d32.jpg", 
             caption=(
                 f"<b>⚠️ Hᴇʟʟᴏ {message.from_user.mention},</b>\n\n"
                 f"<b><blockquote>ʏᴏᴜ ᴍᴜsᴛ ᴊᴏɪɴ ᴏᴜʀ ᴜᴘᴅᴀᴛᴇs ᴄʜᴀɴɴᴇʟ(s) ᴛᴏ ᴜsᴇ ᴛʜɪs ʙᴏᴛ! "
@@ -239,28 +246,28 @@ async def get_forcesub(client: Bot, message: Message):
     await message.reply_chat_action(ChatAction.CANCEL)
     await pro.edit(f"<b>⚡ 𝗙𝗢𝗥𝗖𝗘-𝗦𝗨𝗕 𝗖𝗛𝗔𝗡𝗡𝗘𝗟 𝗟𝗜𝗦𝗧 :</b>\n\n{channel_list}", reply_markup=reply_markup, disable_web_page_preview=True)
 
-#Request force sub mode commad,,,,,,
-@Bot.on_message(filters.command('req_fsub') & filters.private)
-async def handle_reqFsub(client: Client, message: Message):
+# Fixed Request force sub mode command
+@Bot.on_message(filters.command('req_fsub') & filters.private & is_owner_or_admin)
+async def handle_reqFsub(client: Bot, message: Message):
     await message.reply_chat_action(ChatAction.TYPING)
     try:
-        on = off = ""
-        if await kingdb.get_request_forcesub():
-            on = "🟢"
-            texting = on_txt
-        else:
-            off = "🔴"
-            texting = off_txt
+        is_on = await get_request_forcesub()
+        on_txt = "<b>Rᴇǫᴜᴇsᴛ Fᴏʀᴄᴇ Sᴜʙ is currently <u>ENABLED</u>.\nUsers will get Join Request links.</b>"
+        off_txt = "<b>Rᴇǫᴜᴇsᴛ Fᴏʀᴄᴇ Sᴜʙ is currently <u>DISABLED</u>.\nUsers will get direct Join links.</b>"
+        
+        texting = on_txt if is_on else off_txt
 
         button = [
-            [InlineKeyboardButton(f"{on} ON", "chng_req"), InlineKeyboardButton(f"{off} OFF", "chng_req")],
-            [InlineKeyboardButton("⚙️ Mᴏʀᴇ Sᴇᴛᴛɪɴɢs ⚙️", "more_settings")]
+            [InlineKeyboardButton(f"{'🟢 ' if is_on else ''}ON", callback_data="chng_req_on"), 
+             InlineKeyboardButton(f"{'🔴 ' if not is_on else ''}OFF", callback_data="chng_req_off")],
+            [InlineKeyboardButton("Cʟᴏsᴇ ✖️", callback_data="close")]
         ]
-        await message.reply(text=RFSUB_CMD_TXT.format(req_mode=texting), reply_markup=InlineKeyboardMarkup(button), message_effect_id=5046509860389126442)
+        
+        await message.reply(text=f"<b>🔧 Rᴇǫᴜᴇsᴛ Fᴏʀᴄᴇ Sᴜʙ Mᴏᴅᴇ</b>\n\n{texting}", reply_markup=InlineKeyboardMarkup(button))
         
     except Exception as e:
-        reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton("Cʟᴏsᴇ ✖️", callback_data = "close")]])
-        await message.reply(f"<b>! Eʀʀᴏʀ Oᴄᴄᴜʀᴇᴅ..\n<blockquote>Rᴇᴀsᴏɴ:</b> {e}</blockquote><b><i>Cᴏɴᴛᴀɴᴄᴛ ᴅᴇᴠᴇʟᴏᴘᴇʀ: @Shidoteshika1</i></b>", reply_markup=reply_markup)
+        reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton("Cʟᴏsᴇ ✖️", callback_data="close")]])
+        await message.reply(f"<b>! Eʀʀᴏʀ Oᴄᴄᴜʀᴇᴅ..\n<blockquote>Rᴇᴀsᴏɴ:</b> {e}</blockquote>", reply_markup=reply_markup)
         
 @Bot.on_callback_query(filters.regex(r"chng_req_(on|off)"))
 async def toggle_req_fsub(client: Bot, query):
@@ -279,4 +286,4 @@ async def toggle_req_fsub(client: Bot, query):
     
     await query.message.edit_text(f"<b>🔧 Rᴇǫᴜᴇsᴛ Fᴏʀᴄᴇ Sᴜʙ Mᴏᴅᴇ</b>\n\n{on_txt if is_on else off_txt}", reply_markup=InlineKeyboardMarkup(button))
     await query.answer(f"Request Force Sub set to {action.upper()}", show_alert=True)
-  
+            
