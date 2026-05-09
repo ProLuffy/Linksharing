@@ -54,7 +54,7 @@ async def expire_link_msg(client: Client, chat_id: int, msg_id: int, delay: int,
 @Bot.on_message(filters.command('start') & filters.private)
 async def start_command(client: Bot, message: Message):
     
-    # Check Fsub First
+    # 1. Check Fsub First
     if not await check_fsub(client, message):
         return
         
@@ -118,6 +118,7 @@ async def start_command(client: Bot, message: Message):
                 except Exception as e:
                     print(f"Failed to revoke old link for channel {channel_id}: {e}")
 
+            # Generate New Link
             invite = await client.create_chat_invite_link(
                 chat_id=channel_id,
                 expire_date=datetime.now() + timedelta(minutes=5),
@@ -159,10 +160,23 @@ async def start_command(client: Bot, message: Message):
             asyncio.create_task(revoke_invite_after_5_minutes(client, channel_id, invite.invite_link, is_request))
 
         except Exception as e:
-            await message.reply_text(
-                "<b><blockquote expandable>Invalid or expired invite link.</b>",
-                parse_mode=ParseMode.HTML
-            )
+            # Agar Error aaye toh Owner/Admin ko exact error dikhayega
+            is_user_admin = False
+            try:
+                is_user_admin = message.from_user.id == OWNER_ID or await is_admin(message.from_user.id)
+            except:
+                pass
+                
+            if is_user_admin:
+                await message.reply_text(
+                    f"<b>⚠️ ADMIN DEBUG ERROR:</b>\n<code>{e}</code>\n\n<i>💡 SOLUTION: Check if bot is Admin in the channel and has 'Invite Users' permission turned ON!</i>",
+                    parse_mode=ParseMode.HTML
+                )
+            else:
+                await message.reply_text(
+                    "<b><blockquote expandable>Invalid or expired invite link.</blockquote></b>",
+                    parse_mode=ParseMode.HTML
+                )
             print(f"Decoding error: {e}")
     else:
         inline_buttons = InlineKeyboardMarkup(
@@ -384,4 +398,4 @@ def delete_after_delay(msg, delay):
         except:
             pass
     return inner()
-
+            
