@@ -1,7 +1,7 @@
 import asyncio
 import motor.motor_asyncio
 from pyrogram import filters, Client
-from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, ChatJoinRequest, ChatMemberUpdated
+from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
 from pyrogram.enums import ChatAction, ChatMemberStatus
 from pyrogram.errors import UserNotParticipant
 from bot import Bot
@@ -23,47 +23,6 @@ async def get_request_forcesub():
 async def set_request_forcesub(enabled: bool):
     await fsub_settings_col.update_one({"_id": "req_fsub_mode"}, {"$set": {"enabled": enabled}}, upsert=True)
 
-
-# ==========================================
-# 🔥 REQUEST HOLD & LEAVE BYPASS LOGIC 🔥
-# ==========================================
-
-# 1. Jaise hi request aayegi, Bypass DB me save kar lo
-@Bot.on_chat_join_request(filters.group | filters.channel)
-async def save_request_access(client: Bot, chat_join_request: ChatJoinRequest):
-    chat_id = chat_join_request.chat.id
-    user_id = chat_join_request.from_user.id
-    
-    await req_db.update_one(
-        {"user_id": user_id},
-        {"$addToSet": {"channels": chat_id}},
-        upsert=True
-    )
-
-# 2. Jab bhi user ka status change ho (Join/Leave/Approve/Ban), DB clear karo
-@Bot.on_chat_member_updated()
-async def clear_pending_on_update(client: Bot, update: ChatMemberUpdated):
-    # Sahi user ID nikalna zaroori hai
-    user = None
-    if update.new_chat_member:
-        user = update.new_chat_member.user
-    elif update.old_chat_member:
-        user = update.old_chat_member.user
-        
-    if not user:
-        return
-        
-    user_id = user.id
-    chat_id = update.chat.id
-    
-    # Agar usne properly Join kiya, ya Leave kiya, toh wo pending state se bahar hai
-    # Toh usko Bypass DB se hamesha ke liye uda do
-    await req_db.update_one(
-        {"user_id": user_id}, 
-        {"$pull": {"channels": chat_id}}
-    )
-
-
 # ==========================================
 # 🔥 MAIN FSUB CHECKER (BULLETPROOF) 🔥
 # ==========================================
@@ -80,33 +39,26 @@ async def check_fsub(client: Bot, message: Message):
     not_joined_channels = []
     is_req_mode = await get_request_forcesub()
 
-    # DB fetch karo bypass walon ke liye
+    # DB fetch karo bypass walon ke liye (Data check.py se aayega)
     pending_doc = await req_db.find_one({"user_id": user_id})
     pending_channels = pending_doc.get("channels", []) if pending_doc else []
 
     for channel_id in fsub_channels:
         try:
-            # 1. Live API Check
+            # 1. HUMESHA PEHLE LIVE API CHECK KARO!
             member = await client.get_chat_member(channel_id, user_id)
             
-            # Agar chalaaki se Leave kiya ya Ban ho gaya hai
             if member.status in [ChatMemberStatus.LEFT, ChatMemberStatus.BANNED, ChatMemberStatus.RESTRICTED]:
-                if channel_id in pending_channels:
-                    # Chori pakdi gayi, uski DB record clean kar do!
-                    await req_db.update_one({"user_id": user_id}, {"$pull": {"channels": channel_id}})
                 not_joined_channels.append(channel_id)
             else:
-                # Proper channel member hai. Agar DB me atka hua hai toh saaf kar do
-                if channel_id in pending_channels:
-                    await req_db.update_one({"user_id": user_id}, {"$pull": {"channels": channel_id}})
                 continue
                 
         except UserNotParticipant:
-            # 2. Agar API ne kaha Not Participant
+            # 2. Agar API ne kaha Not Participant, TAB dekho Bypass DB
             if channel_id in pending_channels:
-                continue # Request Hold me hai -> Pass! (Yehi tu chahta tha)
+                continue # Request Hold me hai -> Pass
             else:
-                not_joined_channels.append(channel_id) # Join hi nahi kiya -> Block!
+                not_joined_channels.append(channel_id) # Join hi nahi kiya -> Block
                 
         except Exception as e:
             if channel_id not in pending_channels:
@@ -211,7 +163,7 @@ async def delete_all_forcesub(client: Bot, message: Message):
     reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton("Cʟᴏsᴇ ✖️", callback_data="close")]])
 
     if not fsubs:
-        return await pro.edit("<b>⁉️ Pʟᴇᴀsᴇ, Pʀᴏᴠɪᴅᴇ ᴠᴀʟɪᴅ ɪᴅs ᴏʀ ᴀʀɢᴜᴍᴇɴᴛs\n<blockquote><u>EXAMPLES</u> :\n/del_fsub [channel_ids] :</b> ᴛᴏ ᴅᴇʟᴇᴛᴇ ᴏɴᴇ ᴏʀ ᴍᴜʟᴛɪᴘʟᴇ sᴘᴇᴄɪғɪᴇᴅ ɪᴅs\n<code>/del_fsub all</code> : ᴛᴏ ᴅᴇʟᴇᴛᴇ ᴀʟʟ ᴀᴠᴀɪʟᴀʙʟᴇ ғᴏʀ force-sᴜʙ ɪᴅs</blockquote>", reply_markup=reply_markup)
+        return await pro.edit("<b>⁉️ Pʟᴇᴀsᴇ, Pʀᴏᴠɪᴅᴇ ᴠᴀʟɪᴅ ɪᴅs ᴏʀ ᴀʀɢᴜᴍᴇɴᴛs\n<blockquote><u>EXAMPLES</u> :\n/del_fsub [channel_ids] :</b> ᴛᴏ ᴅᴇʟᴇᴛᴇ ᴏɴᴇ ᴏʀ ᴍᴜʟᴛɪᴘʟᴇ sᴘᴇᴄɪғɪᴇᴅ ɪᴅs\n<code>/del_fsub all</code> : ᴛᴏ ᴅᴇʟᴇᴛᴇ ᴀʟʟ ᴀᴠᴀɪʟᴀʙʟᴇ ғᴏʀᴄᴇ-sᴜʙ ɪᴅs</blockquote>", reply_markup=reply_markup)
 
     if len(fsubs) == 1 and fsubs[0].lower() == "all":
         if channels:
