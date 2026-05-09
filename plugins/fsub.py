@@ -1,14 +1,18 @@
 import asyncio
+import motor.motor_asyncio
 from pyrogram import filters, Client
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, ChatJoinRequest, ChatMemberUpdated
 from pyrogram.enums import ChatAction, ChatMemberStatus
 from pyrogram.errors import UserNotParticipant
 from bot import Bot
 from helper_func import is_owner_or_admin, is_admin
-from config import OWNER_ID
-from database.database import add_fsub_channel, remove_fsub_channel, get_fsub_channels, database
+from config import OWNER_ID, DB_URI, DB_NAME
+from database.database import add_fsub_channel, remove_fsub_channel, get_fsub_channels
 
-# --- DATABASES ---
+# --- DIRECT MONGODB CONNECTION (Config se jaisa tune bola) ---
+dbclient = motor.motor_asyncio.AsyncIOMotorClient(DB_URI)
+database = dbclient[DB_NAME]
+
 fsub_settings_col = database['fsub_settings']
 req_db = database['pending_requests']
 
@@ -24,39 +28,39 @@ async def set_request_forcesub(enabled: bool):
 # 🔥 REQUEST HOLD & LEAVE BYPASS LOGIC 🔥
 # ==========================================
 
-# 1. JAise hi banda request bhejega, usko DB mein add kar lo (Bypass DB)
-@Bot.on_chat_join_request()
+# 1. Jaise hi request aayegi, Bypass DB me save kar lo
+@Bot.on_chat_join_request(filters.group | filters.channel)
 async def save_request_access(client: Bot, chat_join_request: ChatJoinRequest):
     chat_id = chat_join_request.chat.id
     user_id = chat_join_request.from_user.id
     
-    # Request aate hi DB mein entry, so start link will work
     await req_db.update_one(
         {"user_id": user_id},
         {"$addToSet": {"channels": chat_id}},
         upsert=True
     )
 
-# 2. Agar banda chalaaki karke Leave/Ban hota hai, toh uska access cheen lo (TERA LOGIC YAHAN HAI)
+# 2. TERA LOGIC: Agar user leave/ban hua, toh DB se udhao
 @Bot.on_chat_member_updated()
-async def remove_access_on_leave(client: Bot, chat_member_updated: ChatMemberUpdated):
+async def handle_Chatmembers(client: Bot, chat_member_updated: ChatMemberUpdated):    
     chat_id = chat_member_updated.chat.id
     old_member = chat_member_updated.old_chat_member
     
     if not old_member:
         return
         
-    # Agar purana status MEMBER tha, iska matlab usne group/channel chhod diya (ya ban hua)
+    # Agar wo pehle MEMBER tha (yani ab usne leave kiya hai)
     if old_member.status == ChatMemberStatus.MEMBER:
         user_id = old_member.user.id
-        # Uski bypass entry DB se hamesha ke liye uda do
+        
+        # Bypass DB se turant delete kar do!
         await req_db.update_one(
-            {"user_id": user_id},
+            {"user_id": user_id}, 
             {"$pull": {"channels": chat_id}}
         )
 
 # ==========================================
-# 🔥 MAIN FSUB CHECKER 🔥
+# 🔥 MAIN FSUB CHECKER (BULLETPROOF) 🔥
 # ==========================================
 async def check_fsub(client: Bot, message: Message):
     user_id = message.from_user.id
@@ -71,25 +75,35 @@ async def check_fsub(client: Bot, message: Message):
     not_joined_channels = []
     is_req_mode = await get_request_forcesub()
 
-    # DB se pending requests bypass list nikalo
+    # DB fetch karo bypass walon ke liye
     pending_doc = await req_db.find_one({"user_id": user_id})
     pending_channels = pending_doc.get("channels", []) if pending_doc else []
 
     for channel_id in fsub_channels:
-        # AGAR USER NE REQUEST BHEJ DI HAI, TOH FSUB BYPASS KARO
-        if channel_id in pending_channels:
-            continue
-
         try:
-            # Live Check: Direct join wale users ke liye
+            # 1. HUMESHA PEHLE LIVE API CHECK KARO!
             member = await client.get_chat_member(channel_id, user_id)
-            if member.status in [ChatMemberStatus.BANNED, ChatMemberStatus.RESTRICTED, ChatMemberStatus.LEFT]:
+            
+            # Agar chalaaki se Leave kiya hai
+            if member.status in [ChatMemberStatus.LEFT, ChatMemberStatus.BANNED, ChatMemberStatus.RESTRICTED]:
+                if channel_id in pending_channels:
+                    # DB clean karo just in case
+                    await req_db.update_one({"user_id": user_id}, {"$pull": {"channels": channel_id}})
                 not_joined_channels.append(channel_id)
+            else:
+                # User channel me proper baitha hai (Member/Admin) -> Pass
+                continue
+                
         except UserNotParticipant:
-            # Agar na Request bheji aur na Join kiya
-            not_joined_channels.append(channel_id)
-        except Exception:
-            continue
+            # 2. Agar Telegram bole Not Participant, TAB dekho Bypass DB
+            if channel_id in pending_channels:
+                continue # Request Hold me hai -> Pass
+            else:
+                not_joined_channels.append(channel_id) # Join hi nahi kiya -> Block
+                
+        except Exception as e:
+            if channel_id not in pending_channels:
+                not_joined_channels.append(channel_id)
 
     if not_joined_channels:
         buttons = []
