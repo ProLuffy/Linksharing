@@ -11,7 +11,40 @@ from database.database import add_fsub_channel, remove_fsub_channel, get_fsub_ch
 
 # --- FOR REQ_FSUB TOGGLE DB ---
 fsub_settings_col = database['fsub_settings']
+self.rqst_fsub_data = self.database['request_forcesub']
+self.rqst_fsub_Channel_data = self.database['request_forcesub_channel']
+self.store_reqLink_data = self.database['store_reqLink']
+    
+    # Get all available channel IDs in store_reqLink_data
+async def get_reqLink_channels(self):
+        # Retrieve all documents from store_reqLink_data
+        channel_docs = await self.store_reqLink_data.find().to_list(length=None)
+        # Extract the channel IDs from the documents
+        channel_ids = [doc['_id'] for doc in channel_docs]
+        return channel_ids
 
+    # Get the stored link for a specific channel
+async def get_stored_reqLink(self, channel_id: int):
+        # Retrieve the stored link for a specific channel_id from store_reqLink_data
+        data = await self.store_reqLink_data.find_one({'_id': channel_id})
+        if data:
+            return data.get('link')
+        return None
+
+    # Set (or update) the stored link for a specific channel
+async def store_reqLink(self, channel_id: int, link: str):
+        # Insert or update the link for the channel_id in store_reqLink_data
+        await self.store_reqLink_data.update_one(
+            {'_id': channel_id}, 
+            {'$set': {'link': link}}, 
+            upsert=True
+        )
+
+    # Delete the stored link and the channel from store_reqLink_data
+async def del_stored_reqLink(self, channel_id: int):
+        # Delete the document with the channel_id in store_reqLink_data
+        await self.store_reqLink_data.delete_one({'_id': channel_id})
+        
 async def get_request_forcesub():
     doc = await fsub_settings_col.find_one({"_id": "req_fsub_mode"})
     return doc["enabled"] if doc else False
@@ -206,28 +239,29 @@ async def get_forcesub(client: Bot, message: Message):
     await message.reply_chat_action(ChatAction.CANCEL)
     await pro.edit(f"<b>⚡ 𝗙𝗢𝗥𝗖𝗘-𝗦𝗨𝗕 𝗖𝗛𝗔𝗡𝗡𝗘𝗟 𝗟𝗜𝗦𝗧 :</b>\n\n{channel_list}", reply_markup=reply_markup, disable_web_page_preview=True)
 
-@Bot.on_message(filters.command('req_fsub') & filters.private & is_owner_or_admin)
-async def handle_reqFsub(client: Bot, message: Message):
+#Request force sub mode commad,,,,,,
+@Bot.on_message(filters.command('req_fsub') & filters.private & ~banUser)
+async def handle_reqFsub(client: Client, message: Message):
     await message.reply_chat_action(ChatAction.TYPING)
     try:
-        is_on = await get_request_forcesub()
-        on_txt = "<b>Rᴇǫᴜᴇsᴛ Fᴏʀᴄᴇ Sᴜʙ is currently <u>ENABLED</u>.\nUsers will get Join Request links.</b>"
-        off_txt = "<b>Rᴇǫᴜᴇsᴛ Fᴏʀᴄᴇ Sᴜʙ is currently <u>DISABLED</u>.\nUsers will get direct Join links.</b>"
-        
-        texting = on_txt if is_on else off_txt
+        on = off = ""
+        if await kingdb.get_request_forcesub():
+            on = "🟢"
+            texting = on_txt
+        else:
+            off = "🔴"
+            texting = off_txt
 
         button = [
-            [InlineKeyboardButton(f"{'🟢 ' if is_on else ''}ON", callback_data="chng_req_on"), 
-             InlineKeyboardButton(f"{'🔴 ' if not is_on else ''}OFF", callback_data="chng_req_off")],
-            [InlineKeyboardButton("Cʟᴏsᴇ ✖️", callback_data="close")]
+            [InlineKeyboardButton(f"{on} ON", "chng_req"), InlineKeyboardButton(f"{off} OFF", "chng_req")],
+            [InlineKeyboardButton("⚙️ Mᴏʀᴇ Sᴇᴛᴛɪɴɢs ⚙️", "more_settings")]
         ]
-        
-        await message.reply(text=f"<b>🔧 Rᴇǫᴜᴇsᴛ Fᴏʀᴄᴇ Sᴜʙ Mᴏᴅᴇ</b>\n\n{texting}", reply_markup=InlineKeyboardMarkup(button))
+        await message.reply(text=RFSUB_CMD_TXT.format(req_mode=texting), reply_markup=InlineKeyboardMarkup(button), message_effect_id=5046509860389126442)
         
     except Exception as e:
-        reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton("Cʟᴏsᴇ ✖️", callback_data="close")]])
-        await message.reply(f"<b>! Eʀʀᴏʀ Oᴄᴄᴜʀᴇᴅ..\n<blockquote>Rᴇᴀsᴏɴ:</b> {e}</blockquote>", reply_markup=reply_markup)
-
+        reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton("Cʟᴏsᴇ ✖️", callback_data = "close")]])
+        await message.reply(f"<b>! Eʀʀᴏʀ Oᴄᴄᴜʀᴇᴅ..\n<blockquote>Rᴇᴀsᴏɴ:</b> {e}</blockquote><b><i>Cᴏɴᴛᴀɴᴄᴛ ᴅᴇᴠᴇʟᴏᴘᴇʀ: @Shidoteshika1</i></b>", reply_markup=reply_markup)
+        
 @Bot.on_callback_query(filters.regex(r"chng_req_(on|off)"))
 async def toggle_req_fsub(client: Bot, query):
     action = query.data.split("_")[-1]
@@ -245,4 +279,37 @@ async def toggle_req_fsub(client: Bot, query):
     
     await query.message.edit_text(f"<b>🔧 Rᴇǫᴜᴇsᴛ Fᴏʀᴄᴇ Sᴜʙ Mᴏᴅᴇ</b>\n\n{on_txt if is_on else off_txt}", reply_markup=InlineKeyboardMarkup(button))
     await query.answer(f"Request Force Sub set to {action.upper()}", show_alert=True)
+  
+#
+# This handler captures membership updates (like when a user leaves, banned)
+@Bot.on_chat_member_updated()
+async def handle_Chatmembers(client, chat_member_updated: ChatMemberUpdated):    
+    chat_id = chat_member_updated.chat.id
+
+    if await kingdb.reqChannel_exist(chat_id):
+        old_member = chat_member_updated.old_chat_member
+
+        if not old_member:
+            return
+    
+        if old_member.status == ChatMemberStatus.MEMBER:
+            user_id = old_member.user.id
+
+            if await kingdb.reqSent_user_exist(chat_id, user_id):
+                await kingdb.del_reqSent_user(chat_id, user_id)
+            
+      
+# This handler will capture any join request to the channel/group where the bot is an admin
+@Bot.on_chat_join_request()
+async def handle_join_request(client, chat_join_request):
+    chat_id = chat_join_request.chat.id  
+    
+    if await kingdb.reqChannel_exist(chat_id):
+        user_id = chat_join_request.from_user.id 
+
+        if not await kingdb.reqSent_user_exist(chat_id, user_id):
+            await kingdb.reqSent_user(chat_id, user_id)
+
+        
+
   
