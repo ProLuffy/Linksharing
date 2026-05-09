@@ -17,7 +17,7 @@ from helper_func import *
 
 # Naya FSub check import
 from plugins.fsub import check_fsub
-
+START_PIC = https://files.catbox.moe/5wtlq0.jpg
 user_banned_until = {}
 
 # Broadcast variables
