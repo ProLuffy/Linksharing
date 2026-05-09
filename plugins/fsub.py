@@ -14,22 +14,19 @@ fsub_settings_col = database['fsub_settings']
 rqst_fsub_data = database['request_forcesub']
 rqst_fsub_Channel_data = database['request_forcesub_channel']
 store_reqLink_data = database['store_reqLink']
-req_db = database['pending_requests']  # <-- Isse Try Again bypass hoga!
+req_db = database['pending_requests']  # <-- Try Again bypass DB
 
-# Get all available channel IDs in store_reqLink_data (Fixed 'self' error)
 async def get_reqLink_channels():
     channel_docs = await store_reqLink_data.find().to_list(length=None)
     channel_ids = [doc['_id'] for doc in channel_docs]
     return channel_ids
 
-# Get the stored link for a specific channel
 async def get_stored_reqLink(channel_id: int):
     data = await store_reqLink_data.find_one({'_id': channel_id})
     if data:
         return data.get('link')
     return None
 
-# Set (or update) the stored link for a specific channel
 async def store_reqLink(channel_id: int, link: str):
     await store_reqLink_data.update_one(
         {'_id': channel_id}, 
@@ -37,7 +34,6 @@ async def store_reqLink(channel_id: int, link: str):
         upsert=True
     )
 
-# Delete the stored link and the channel from store_reqLink_data
 async def del_stored_reqLink(channel_id: int):
     await store_reqLink_data.delete_one({'_id': channel_id})
         
@@ -70,7 +66,12 @@ async def check_fsub(client: Bot, message: Message):
     for channel_id in fsub_channels:
         try:
             member = await client.get_chat_member(channel_id, user_id)
-            if member.status in [ChatMemberStatus.BANNED, ChatMemberStatus.RESTRICTED, ChatMemberStatus.LEFT]:
+            if member.status in [ChatMemberStatus.MEMBER, ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.OWNER]:
+                # SAFETY FIX: Agar user actually member hai, toh ensure karo DB se uski Request ud chuki ho
+                if channel_id in pending_channels:
+                    await req_db.update_one({"user_id": user_id}, {"$pull": {"channels": channel_id}})
+                continue
+            elif member.status in [ChatMemberStatus.BANNED, ChatMemberStatus.RESTRICTED, ChatMemberStatus.LEFT]:
                 # Chalaaki se leave kiya toh DB saaf karo
                 if channel_id in pending_channels:
                     await req_db.update_one({"user_id": user_id}, {"$pull": {"channels": channel_id}})
@@ -78,9 +79,9 @@ async def check_fsub(client: Bot, message: Message):
         except UserNotParticipant:
             # TRY AGAIN BYPASS YAHAN HAI 👇
             if channel_id in pending_channels:
-                continue # Request bhej di hai, toh aage badhne do!
+                continue # Request hold pe hai, toh aage badhne do!
             else:
-                not_joined_channels.append(channel_id)
+                not_joined_channels.append(channel_id) # Leave karne walo ko yahan block milega
         except Exception as e:
             if channel_id not in pending_channels:
                 not_joined_channels.append(channel_id)
@@ -91,7 +92,6 @@ async def check_fsub(client: Bot, message: Message):
             try:
                 chat = await client.get_chat(ch_id)
                 
-                # Check for Request Fsub Mode vs Normal Invite Link
                 if is_req_mode:
                     invite = await client.create_chat_invite_link(chat_id=ch_id, creates_join_request=True)
                     link = invite.invite_link
@@ -246,7 +246,6 @@ async def get_forcesub(client: Bot, message: Message):
     await message.reply_chat_action(ChatAction.CANCEL)
     await pro.edit(f"<b>⚡ 𝗙𝗢𝗥𝗖𝗘-𝗦𝗨𝗕 𝗖𝗛𝗔𝗡𝗡𝗘𝗟 𝗟𝗜𝗦𝗧 :</b>\n\n{channel_list}", reply_markup=reply_markup, disable_web_page_preview=True)
 
-# Fixed Request force sub mode command
 @Bot.on_message(filters.command('req_fsub') & filters.private & is_owner_or_admin)
 async def handle_reqFsub(client: Bot, message: Message):
     await message.reply_chat_action(ChatAction.TYPING)
@@ -268,7 +267,7 @@ async def handle_reqFsub(client: Bot, message: Message):
     except Exception as e:
         reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton("Cʟᴏsᴇ ✖️", callback_data="close")]])
         await message.reply(f"<b>! Eʀʀᴏʀ Oᴄᴄᴜʀᴇᴅ..\n<blockquote>Rᴇᴀsᴏɴ:</b> {e}</blockquote>", reply_markup=reply_markup)
-        
+
 @Bot.on_callback_query(filters.regex(r"chng_req_(on|off)"))
 async def toggle_req_fsub(client: Bot, query):
     action = query.data.split("_")[-1]
@@ -286,4 +285,4 @@ async def toggle_req_fsub(client: Bot, query):
     
     await query.message.edit_text(f"<b>🔧 Rᴇǫᴜᴇsᴛ Fᴏʀᴄᴇ Sᴜʙ Mᴏᴅᴇ</b>\n\n{on_txt if is_on else off_txt}", reply_markup=InlineKeyboardMarkup(button))
     await query.answer(f"Request Force Sub set to {action.upper()}", show_alert=True)
-            
+    
