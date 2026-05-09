@@ -9,7 +9,7 @@ from helper_func import is_owner_or_admin, is_admin
 from config import OWNER_ID, DB_URI, DB_NAME
 from database.database import add_fsub_channel, remove_fsub_channel, get_fsub_channels
 
-# --- DIRECT MONGODB CONNECTION (Config se jaisa tune bola) ---
+# --- DIRECT MONGODB CONNECTION ---
 dbclient = motor.motor_asyncio.AsyncIOMotorClient(DB_URI)
 database = dbclient[DB_NAME]
 
@@ -40,24 +40,29 @@ async def save_request_access(client: Bot, chat_join_request: ChatJoinRequest):
         upsert=True
     )
 
-# 2. TERA LOGIC: Agar user leave/ban hua, toh DB se udhao
+# 2. Jab bhi user ka status change ho (Join/Leave/Approve/Ban), DB clear karo
 @Bot.on_chat_member_updated()
-async def handle_Chatmembers(client: Bot, chat_member_updated: ChatMemberUpdated):    
-    chat_id = chat_member_updated.chat.id
-    old_member = chat_member_updated.old_chat_member
-    
-    if not old_member:
+async def clear_pending_on_update(client: Bot, update: ChatMemberUpdated):
+    # Sahi user ID nikalna zaroori hai
+    user = None
+    if update.new_chat_member:
+        user = update.new_chat_member.user
+    elif update.old_chat_member:
+        user = update.old_chat_member.user
+        
+    if not user:
         return
         
-    # Agar wo pehle MEMBER tha (yani ab usne leave kiya hai)
-    if old_member.status == ChatMemberStatus.MEMBER:
-        user_id = old_member.user.id
-        
-        # Bypass DB se turant delete kar do!
-        await req_db.update_one(
-            {"user_id": user_id}, 
-            {"$pull": {"channels": chat_id}}
-        )
+    user_id = user.id
+    chat_id = update.chat.id
+    
+    # Agar usne properly Join kiya, ya Leave kiya, toh wo pending state se bahar hai
+    # Toh usko Bypass DB se hamesha ke liye uda do
+    await req_db.update_one(
+        {"user_id": user_id}, 
+        {"$pull": {"channels": chat_id}}
+    )
+
 
 # ==========================================
 # 🔥 MAIN FSUB CHECKER (BULLETPROOF) 🔥
@@ -81,25 +86,27 @@ async def check_fsub(client: Bot, message: Message):
 
     for channel_id in fsub_channels:
         try:
-            # 1. HUMESHA PEHLE LIVE API CHECK KARO!
+            # 1. Live API Check
             member = await client.get_chat_member(channel_id, user_id)
             
-            # Agar chalaaki se Leave kiya hai
+            # Agar chalaaki se Leave kiya ya Ban ho gaya hai
             if member.status in [ChatMemberStatus.LEFT, ChatMemberStatus.BANNED, ChatMemberStatus.RESTRICTED]:
                 if channel_id in pending_channels:
-                    # DB clean karo just in case
+                    # Chori pakdi gayi, uski DB record clean kar do!
                     await req_db.update_one({"user_id": user_id}, {"$pull": {"channels": channel_id}})
                 not_joined_channels.append(channel_id)
             else:
-                # User channel me proper baitha hai (Member/Admin) -> Pass
+                # Proper channel member hai. Agar DB me atka hua hai toh saaf kar do
+                if channel_id in pending_channels:
+                    await req_db.update_one({"user_id": user_id}, {"$pull": {"channels": channel_id}})
                 continue
                 
         except UserNotParticipant:
-            # 2. Agar Telegram bole Not Participant, TAB dekho Bypass DB
+            # 2. Agar API ne kaha Not Participant
             if channel_id in pending_channels:
-                continue # Request Hold me hai -> Pass
+                continue # Request Hold me hai -> Pass! (Yehi tu chahta tha)
             else:
-                not_joined_channels.append(channel_id) # Join hi nahi kiya -> Block
+                not_joined_channels.append(channel_id) # Join hi nahi kiya -> Block!
                 
         except Exception as e:
             if channel_id not in pending_channels:
@@ -204,7 +211,7 @@ async def delete_all_forcesub(client: Bot, message: Message):
     reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton("Cʟᴏsᴇ ✖️", callback_data="close")]])
 
     if not fsubs:
-        return await pro.edit("<b>⁉️ Pʟᴇᴀsᴇ, Pʀᴏᴠɪᴅᴇ ᴠᴀʟɪᴅ ɪᴅs ᴏʀ ᴀʀɢᴜᴍᴇɴᴛs\n<blockquote><u>EXAMPLES</u> :\n/del_fsub [channel_ids] :</b> ᴛᴏ ᴅᴇʟᴇᴛᴇ ᴏɴᴇ ᴏʀ ᴍᴜʟᴛɪᴘʟᴇ sᴘᴇᴄɪғɪᴇᴅ ɪᴅs\n<code>/del_fsub all</code> : ᴛᴏ ᴅᴇʟᴇᴛᴇ ᴀʟʟ ᴀᴠᴀɪʟᴀʙʟᴇ ғᴏʀᴄᴇ-sᴜʙ ɪᴅs</blockquote>", reply_markup=reply_markup)
+        return await pro.edit("<b>⁉️ Pʟᴇᴀsᴇ, Pʀᴏᴠɪᴅᴇ ᴠᴀʟɪᴅ ɪᴅs ᴏʀ ᴀʀɢᴜᴍᴇɴᴛs\n<blockquote><u>EXAMPLES</u> :\n/del_fsub [channel_ids] :</b> ᴛᴏ ᴅᴇʟᴇᴛᴇ ᴏɴᴇ ᴏʀ ᴍᴜʟᴛɪᴘʟᴇ sᴘᴇᴄɪғɪᴇᴅ ɪᴅs\n<code>/del_fsub all</code> : ᴛᴏ ᴅᴇʟᴇᴛᴇ ᴀʟʟ ᴀᴠᴀɪʟᴀʙʟᴇ ғᴏʀ force-sᴜʙ ɪᴅs</blockquote>", reply_markup=reply_markup)
 
     if len(fsubs) == 1 and fsubs[0].lower() == "all":
         if channels:
