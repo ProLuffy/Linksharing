@@ -10,7 +10,7 @@ from database.database import add_fsub_channel, remove_fsub_channel, get_fsub_ch
 
 # --- FOR REQ_FSUB TOGGLE DB ---
 fsub_settings_col = database['fsub_settings']
-req_db = database['pending_requests']  # Pending requests DB fetch karna zaroori hai
+req_db = database['pending_requests']
 
 async def get_request_forcesub():
     doc = await fsub_settings_col.find_one({"_id": "req_fsub_mode"})
@@ -33,12 +33,12 @@ async def check_fsub(client: Bot, message: Message):
     not_joined_channels = []
     is_req_mode = await get_request_forcesub()
 
-    # 🎯 Fetch channels jinke liye is user ne Join Request daali hai
+    # Database se check karna ki bande ne request daali hai kya
     pending_doc = await req_db.find_one({"user_id": user_id})
     pending_channels = pending_doc.get("channels", []) if pending_doc else []
 
     for channel_id in fsub_channels:
-        # AGAR USER NE REQUEST BHEJ DI HAI, TOH FSUB BYPASS KARO (Backup Hold System)
+        # AGAR USER NE REQUEST BHEJ DI HAI, TOH FSUB BYPASS KARO (Kyunki request hold pe hai)
         if channel_id in pending_channels:
             continue
 
