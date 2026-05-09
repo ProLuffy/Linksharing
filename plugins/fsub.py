@@ -11,10 +11,10 @@ from database.database import add_fsub_channel, remove_fsub_channel, get_fsub_ch
 
 # --- FOR REQ_FSUB TOGGLE DB ---
 fsub_settings_col = database['fsub_settings']
-self.rqst_fsub_data = self.database['request_forcesub']
-self.rqst_fsub_Channel_data = self.database['request_forcesub_channel']
-self.store_reqLink_data = self.database['store_reqLink']
-    
+rqst_fsub_data = database['request_forcesub']
+rqst_fsub_Channel_data = database['request_forcesub_channel']
+store_reqLink_data = database['store_reqLink']
+
     # Get all available channel IDs in store_reqLink_data
 async def get_reqLink_channels(self):
         # Retrieve all documents from store_reqLink_data
