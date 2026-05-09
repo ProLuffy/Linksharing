@@ -1,6 +1,6 @@
 import asyncio
 from pyrogram import filters, Client
-from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
+from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, ChatJoinRequest, ChatMemberUpdated
 from pyrogram.enums import ChatAction, ChatMemberStatus
 from pyrogram.errors import UserNotParticipant
 from bot import Bot
@@ -8,7 +8,7 @@ from helper_func import is_owner_or_admin, is_admin
 from config import OWNER_ID
 from database.database import add_fsub_channel, remove_fsub_channel, get_fsub_channels, database
 
-# --- FOR REQ_FSUB TOGGLE DB ---
+# --- DATABASES ---
 fsub_settings_col = database['fsub_settings']
 req_db = database['pending_requests']
 
@@ -19,7 +19,47 @@ async def get_request_forcesub():
 async def set_request_forcesub(enabled: bool):
     await fsub_settings_col.update_one({"_id": "req_fsub_mode"}, {"$set": {"enabled": enabled}}, upsert=True)
 
-# --- FSUB CHECKER LOGIC ---
+
+# ==========================================
+# 🔥 REQUEST HOLD & LEAVE BYPASS LOGIC 🔥
+# ==========================================
+
+# 1. JAise hi banda request bhejega, bina approve kiye usko access de do
+@Bot.on_chat_join_request(filters.group | filters.channel)
+async def save_request_access(client: Bot, message: ChatJoinRequest):
+    chat_id = message.chat.id
+    user_id = message.from_user.id
+    
+    # Request approve NAHI kar rahe (hold pe rakhenge backup ke liye)
+    # Bas database me save kar rahe hain taki Try Again dabane par link mil jaye
+    await req_db.update_one(
+        {"user_id": user_id},
+        {"$addToSet": {"channels": chat_id}},
+        upsert=True
+    )
+
+# 2. Agar banda chalaaki karke Leave/Ban hota hai, toh uska access cheen lo
+@Bot.on_chat_member_updated()
+async def remove_access_on_leave(client: Bot, update: ChatMemberUpdated):
+    chat_id = update.chat.id
+    new_member = update.new_chat_member
+    
+    if not new_member:
+        return
+        
+    # Agar usne channel leave kiya ya ban hua
+    if new_member.status in [ChatMemberStatus.LEFT, ChatMemberStatus.BANNED]:
+        user_id = new_member.user.id
+        
+        # Database se uska access uda do
+        await req_db.update_one(
+            {"user_id": user_id},
+            {"$pull": {"channels": chat_id}}
+        )
+
+# ==========================================
+# 🔥 MAIN FSUB CHECKER 🔥
+# ==========================================
 async def check_fsub(client: Bot, message: Message):
     user_id = message.from_user.id
     
@@ -38,7 +78,7 @@ async def check_fsub(client: Bot, message: Message):
     pending_channels = pending_doc.get("channels", []) if pending_doc else []
 
     for channel_id in fsub_channels:
-        # AGAR USER NE REQUEST BHEJ DI HAI, TOH FSUB BYPASS KARO (Kyunki request hold pe hai)
+        # AGAR USER NE REQUEST BHEJ DI HAI, TOH FSUB BYPASS KARO
         if channel_id in pending_channels:
             continue
 
@@ -89,7 +129,9 @@ async def check_fsub(client: Bot, message: Message):
 
     return True
 
-# --- COMMANDS ---
+# ==========================================
+# 🔥 FSUB COMMANDS 🔥
+# ==========================================
 @Bot.on_message(filters.command('add_fsub') & filters.private & is_owner_or_admin)
 async def add_forcesub(client: Bot, message: Message):
     pro = await message.reply("<b><i>Pʀᴏᴄᴇssɪɴɢ....</i></b>", quote=True)
@@ -141,7 +183,7 @@ async def add_forcesub(client: Bot, message: Message):
 
 @Bot.on_message(filters.command('del_fsub') & filters.private & is_owner_or_admin)
 async def delete_all_forcesub(client: Bot, message: Message):
-    pro = await message.reply("<b><i>Pʀᴏᴄᴇssɪɴɢ....</i></b>", quote=True)
+    pro = await message.reply("<b><i>Pʀᴏssᴇssɪɴɢ....</i></b>", quote=True)
     channels = await get_fsub_channels()
     fsubs = message.text.split()[1:]
 
