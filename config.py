@@ -69,7 +69,7 @@ USER_REPLY_TEXT = None
 LOG_FILE_NAME = "links-sharingbot.txt"
 
 # Channel where user links are stored
-DATABASE_CHANNEL = int(os.environ.get("DATABASE_CHANNEL", "-1001995978690"))
+DATABASE_CHANNEL = int(os.environ.get("DATABASE_CHANNEL", "-1002177334941"))
 
 logging.basicConfig(
     level=logging.INFO,
