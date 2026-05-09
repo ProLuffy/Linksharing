@@ -1,5 +1,4 @@
-import asyncio
-import pyromod.listen # Required for Ask function
+import asyncio 
 from pyrogram import Client, filters
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
 from bot import Bot
