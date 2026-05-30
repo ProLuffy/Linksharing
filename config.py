@@ -10,7 +10,7 @@ APP_ID = int(os.environ.get("APP_ID", "28264594"))
 API_HASH = os.environ.get("API_HASH", "94ca8a089020a2290fd29a41f18acb94")
 
 # Main
-OWNER_ID = int(os.environ.get("OWNER_ID", "6497757690"))
+OWNER_ID = int(os.environ.get("OWNER_ID", "7155115243"))
 PORT = os.environ.get("PORT", "8022")
 
 # Database
