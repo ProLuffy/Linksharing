@@ -1,13 +1,16 @@
-# +++ Modified By Yato [telegram username: @i_killed_my_clan & @ProYato] +++  
+# +++ Modified By Yato [telegram username: @i_killed_my_clan & @ProYato] +++ 
 import asyncio
 import base64
 import time
 from collections import defaultdict
 from datetime import datetime, timedelta
 
-from pyrogram import Client, filters
-from pyrogram.enums import ParseMode, ChatMemberStatus, ChatAction, ButtonStyle
-from pyrogram.types import Message, InlineKeyboardMarkup, CallbackQuery, InputMediaPhoto
+# DHYAN DE YAHAN: Pyrogram ki jagah seedha KURIGRAM import ho raha hai Button ke liye
+from kurigram import Client, filters
+from kurigram.enums import ParseMode, ChatMemberStatus, ChatAction, ButtonStyle
+from kurigram.types import Message, InlineKeyboardMarkup, CallbackQuery, InputMediaPhoto
+from kurigram.types import InlineKeyboardButton as PyroButton
+
 from pyrogram.errors import UserNotParticipant, FloodWait, MessageNotModified, RPCError, UserIsBlocked, InputUserDeactivated
 
 from bot import Bot
@@ -18,14 +21,7 @@ from helper_func import *
 from plugins.fsub import check_fsub
 from plugins.delete import get_del_settings 
 
-# --- KURIGRAM COLORED BUTTONS LOGIC ---
-from pyrogram.types import InlineKeyboardButton as PyroButton
-
-class ButtonStyle:
-    PRIMARY = "primary"
-    SUCCESS = "success"
-    DANGER = "danger"
-
+# --- 🔥 KURIGRAM COLORED BUTTONS 🔥 ---
 class Button(PyroButton):
     def __init__(self, text, callback_data=None, url=None, web_app=None,
                  login_url=None, user_id=None, switch_inline_query=None,
@@ -33,10 +29,11 @@ class Button(PyroButton):
                  requires_password=None, pay=None, copy_text=None,
                  icon_custom_emoji_id=None, style=None):
         if style is None:
+            # Semantic coloring based on button text
             lower_text = text.lower()
             if any(x in lower_text for x in ["close", "cancel", "delete", "ban", "❌", "✖️", "back", "⬅️", "del", "remove", "➖", "🗑", "expire", "reload", "previous"]):
                 style = ButtonStyle.DANGER
-            elif any(x in lower_text for x in ["done", "download", "✅", "📥", "success", "add", "➕", "start", "join", "watch", "proceed", "next"]):
+            elif any(x in lower_text for x in ["done", "download", "✅", "📥", "success", "add", "➕", "start", "join", "watch", "proceed", "next", "ᴛʀʏ ᴀɢᴀɪɴ"]):
                 style = ButtonStyle.SUCCESS
             else:
                 style = ButtonStyle.PRIMARY
@@ -45,8 +42,9 @@ class Button(PyroButton):
                          login_url=login_url, user_id=user_id, switch_inline_query=switch_inline_query,
                          switch_inline_query_current_chat=switch_inline_query_current_chat,
                          callback_game=callback_game, requires_password=requires_password,
-                         pay=pay, copy_text=copy_text, icon_custom_emoji_id=icon_custom_emoji_id)
-        self.style = style
+                         pay=pay, copy_text=copy_text, icon_custom_emoji_id=icon_custom_emoji_id,
+                         style=style)
+
 
 user_banned_until = {}
 active_timers = {}
