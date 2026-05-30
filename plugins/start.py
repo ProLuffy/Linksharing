@@ -1,8 +1,8 @@
 # +++ Modified By Yato [telegram username: @i_killed_my_clan & @ProYato] +++ 
 
-# BAAKI IMPORTS YAHAN RAKHNA...
-
-# 🔥 TERA ORIGINAL PYROGRAM IMPORT HI RAHEGA 🔥
+import asyncio
+import time
+from datetime import datetime, timedelta
 from pyrogram import Client, filters
 from pyrogram.enums import ParseMode, ChatMemberStatus, ChatAction, ButtonStyle
 from pyrogram.types import Message, InlineKeyboardMarkup, CallbackQuery, InputMediaPhoto
