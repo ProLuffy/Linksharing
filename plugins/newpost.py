@@ -5,23 +5,17 @@ import base64
 from bot import Bot
 from pyrogram import Client, filters
 from pyrogram.types import InlineKeyboardMarkup, Message
-from pyrogram.enums import ParseMode
+from pyrogram.enums import ParseMode, ButtonStyle
 from pyrogram.errors import UserNotParticipant, FloodWait, ChatAdminRequired, RPCError
-from pyrogram.errors import InviteHashExpired, InviteRequestSent
-from database.database import save_channel, delete_channel, get_channels
-from config import *
-from database.database import *
-from helper_func import *
-from datetime import datetime, timedelta
-
-# --- KURIGRAM COLORED BUTTONS LOGIC ---
+from pyrogram.errors import InviteHashExpired, InviteRequestSent, MessageNotModified
 from pyrogram.types import InlineKeyboardButton as PyroButton
 
-class ButtonStyle:
-    PRIMARY = "primary"
-    SUCCESS = "success"
-    DANGER = "danger"
+from database.database import save_channel, delete_channel, get_channels
+from database.database import save_encoded_link, save_encoded_link2, encode
+from config import *
+from helper_func import is_owner_or_admin
 
+# --- NATIVE KURIGRAM COLORED BUTTONS ---
 class Button(PyroButton):
     def __init__(self, text, callback_data=None, url=None, web_app=None,
                  login_url=None, user_id=None, switch_inline_query=None,
@@ -41,8 +35,8 @@ class Button(PyroButton):
                          login_url=login_url, user_id=user_id, switch_inline_query=switch_inline_query,
                          switch_inline_query_current_chat=switch_inline_query_current_chat,
                          callback_game=callback_game, requires_password=requires_password,
-                         pay=pay, copy_text=copy_text, icon_custom_emoji_id=icon_custom_emoji_id)
-        self.style = style
+                         pay=pay, copy_text=copy_text, icon_custom_emoji_id=icon_custom_emoji_id,
+                         style=style)
 
 PAGE_SIZE = 6
 
@@ -59,7 +53,7 @@ async def revoke_invite_after_5_minutes(client: Bot, channel_id: int, link: str,
     except Exception as e:
         print(f"Fᴀɪʟᴇᴅ ᴛᴏ ʀᴇᴠᴏᴋᴇ ɪɴᴠɪᴛᴇ ғᴏʀ ᴄʜᴀɴɴᴇʟ {channel_id}: {e}")
 
-# channel add cmnd
+# Channel add cmd
 @Bot.on_message(filters.command('addch') & filters.private & is_owner_or_admin)
 async def set_channel(client: Bot, message: Message):
     try:
@@ -74,11 +68,14 @@ async def set_channel(client: Bot, message: Message):
             return await message.reply(f"<blockquote expandable><b>⚠️ Pᴇʀᴍɪssɪᴏɴ Eʀʀᴏʀ</b>\nI ᴀᴍ ɪɴ {chat.title}, ʙᴜᴛ I ʟᴀᴄᴋ ᴘᴏsᴛɪɴɢ ᴏʀ ᴇᴅɪᴛɪɴɢ ᴘᴇʀᴍɪssɪᴏɴs.</blockquote>", parse_mode=ParseMode.HTML)
         
         await save_channel(channel_id)
+        
         base64_invite = await save_encoded_link(channel_id)
         normal_link = f"https://t.me/{client.username}?start={base64_invite}"
+        
         base64_request = await encode(str(channel_id))
         await save_encoded_link2(channel_id, base64_request)
         request_link = f"https://t.me/{client.username}?start=req_{base64_request}"
+        
         reply_text = (
             f"<blockquote expandable><b>✅ Cʜᴀɴɴᴇʟ Sᴀᴠᴇᴅ!</b>\n{chat.title} ({channel_id}) ʜᴀs ʙᴇᴇɴ ᴀᴅᴅᴇᴅ sᴜᴄᴄᴇssғᴜʟʟʏ.\n\n"
             f"<b>🔗 Nᴏʀᴍᴀʟ Lɪɴᴋ:</b>\n<code>{normal_link}</code>\n\n"
@@ -151,10 +148,14 @@ async def send_channel_page(client, message, channels, page, edit=False):
 
     reply_markup = InlineKeyboardMarkup(buttons)
     text = "<blockquote><b>🔗 Sᴇʟᴇᴄᴛ ᴀ Cʜᴀɴɴᴇʟ (Nᴏʀᴍᴀʟ Lɪɴᴋs):</b></blockquote>"
-    if edit:
-        await message.edit_text(text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
-    else:
-        await message.reply(text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+    
+    try:
+        if edit:
+            await message.edit_text(text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+        else:
+            await message.reply(text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+    except MessageNotModified:
+        pass
 
 @Bot.on_callback_query(filters.regex(r"channelpage_(\d+)"))
 async def paginate_channels(client, callback_query):
@@ -204,12 +205,17 @@ async def send_request_page(client, message, channels, page, edit=False):
 
     if nav_buttons:
         buttons.append(nav_buttons) 
+        
     reply_markup = InlineKeyboardMarkup(buttons)
     text = "<blockquote><b>🔒 Sᴇʟᴇᴄᴛ ᴀ Cʜᴀɴɴᴇʟ (Rᴇǫᴜᴇsᴛ Lɪɴᴋs):</b></blockquote>"
-    if edit:
-        await message.edit_text(text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
-    else:
-        await message.reply(text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+    
+    try:
+        if edit:
+            await message.edit_text(text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+        else:
+            await message.reply(text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+    except MessageNotModified:
+        pass
 
 @Bot.on_callback_query(filters.regex(r"reqpage_(\d+)"))
 async def paginate_requests(client, callback_query):
@@ -238,6 +244,7 @@ async def send_links_page(client, message, channels, page, edit=False):
             chat = await client.get_chat(channel_id)
             base64_invite = await save_encoded_link(channel_id)
             normal_link = f"https://t.me/{client.username}?start={base64_invite}"
+            
             base64_request = await encode(str(channel_id))
             await save_encoded_link2(channel_id, base64_request)
             request_link = f"https://t.me/{client.username}?start=req_{base64_request}"
@@ -264,10 +271,13 @@ async def send_links_page(client, message, channels, page, edit=False):
     
     reply_markup = InlineKeyboardMarkup(buttons) if buttons else None
     
-    if edit:
-        await message.edit_text(links_text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
-    else:
-        await message.reply(links_text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+    try:
+        if edit:
+            await message.edit_text(links_text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+        else:
+            await message.reply(links_text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+    except MessageNotModified:
+        pass
 
 @Bot.on_callback_query(filters.regex(r"linkspage_(\d+)"))
 async def paginate_links(client, callback_query):
@@ -283,15 +293,19 @@ async def bulk_link(client: Bot, message: Message):
 
     ids = message.command[1:]
     reply_text = "<blockquote expandable><b>➤ Bᴜʟᴋ Lɪɴᴋ Gᴇɴᴇʀᴀᴛɪᴏɴ:</b>\n\n"
+    
     for idx, id_str in enumerate(ids, start=1):
         try:
             channel_id = int(id_str)
             chat = await client.get_chat(channel_id)
+            
             base64_invite = await save_encoded_link(channel_id)
             normal_link = f"https://t.me/{client.username}?start={base64_invite}"
+            
             base64_request = await encode(str(channel_id))
             await save_encoded_link2(channel_id, base64_request)
             request_link = f"https://t.me/{client.username}?start=req_{base64_request}"
+            
             reply_text += f"<b>{idx}. {chat.title} ({channel_id})</b>\n"
             reply_text += f"<b>➥ Nᴏʀᴍᴀʟ:</b> <code>{normal_link}</code>\n"
             reply_text += f"<b>➤ Rᴇǫᴜᴇsᴛ:</b> <code>{request_link}</code>\n\n"
@@ -312,6 +326,7 @@ async def generate_link_command(client: Bot, message: Message):
         channel_id = sent_msg.id 
         
         base64_invite = await save_encoded_link(channel_id)
+        
         base64_request = await encode(str(channel_id))
         await save_encoded_link2(channel_id, base64_request)
         
@@ -321,8 +336,10 @@ async def generate_link_command(client: Bot, message: Message):
             {"$set": {"original_link": link}},
             upsert=True
         )
+        
         normal_link = f"https://t.me/{client.username}?start={base64_invite}"
         request_link = f"https://t.me/{client.username}?start=req_{base64_request}"
+        
         reply_text = (
             f"<blockquote expandable><b>✅ Lɪɴᴋ Eɴᴄᴏᴅᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>\n\n"
             f"<b>🔗 Nᴏʀᴍᴀʟ Lɪɴᴋ:</b>\n<code>{normal_link}</code>\n\n"
@@ -337,6 +354,7 @@ async def show_channel_ids(client: Bot, message: Message):
     channels = await get_channels()
     if not channels:
         return await message.reply("<blockquote><b>⚠️ Nᴏ Cʜᴀɴɴᴇʟs Fᴏᴜɴᴅ</b>\nPʟᴇᴀsᴇ ᴜsᴇ /addch ᴛᴏ ᴀᴅᴅ ᴀ ᴄʜᴀɴɴᴇʟ.</blockquote>", parse_mode=ParseMode.HTML)
+        
     status_msg = await message.reply("<blockquote><i>🔄 Pʀᴏᴄᴇssɪɴɢ ʏᴏᴜʀ ʀᴇǫᴜᴇsᴛ...</i></blockquote>", parse_mode=ParseMode.HTML)
     await send_channel_ids_page(client, message, channels, page=0, status_msg=status_msg)
 
@@ -345,31 +363,38 @@ async def send_channel_ids_page(client, message, channels, page, status_msg=None
     total_pages = (len(channels) + PAGE_SIZE - 1) // PAGE_SIZE
     start_idx = page * PAGE_SIZE
     end_idx = start_idx + PAGE_SIZE
+    
     text = "<blockquote expandable><b>➤ Cᴏɴɴᴇᴄᴛᴇᴅ Cʜᴀɴɴᴇʟs (ID & Name):</b>\n\n"
+    
     for idx, channel_id in enumerate(channels[start_idx:end_idx], start=start_idx + 1):
         try:
             chat = await client.get_chat(channel_id)
             text += f"<b>{idx}. {chat.title}</b> <code>({channel_id})</code>\n"
         except Exception as e:
             text += f"<b>{idx}. Channel {channel_id}</b> (Error)\n"
+            
     text += f"\n<b>📄 Pᴀɢᴇ {page + 1} ᴏғ {total_pages}</b></blockquote>"
     
     buttons = []
     nav_buttons = []
+    
     if page > 0:
         nav_buttons.append(Button("• Pʀᴇᴠɪᴏᴜs •", callback_data=f"channelids_{page-1}", style=ButtonStyle.DANGER))
     if page < total_pages - 1:
         nav_buttons.append(Button("• Nᴇxᴛ •", callback_data=f"channelids_{page+1}", style=ButtonStyle.SUCCESS))
-    
+        
     if nav_buttons:
         buttons.append(nav_buttons)
         
     reply_markup = InlineKeyboardMarkup(buttons) if buttons else None
     
-    if edit:
-        await message.edit_text(text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
-    else:
-        await message.reply(text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+    try:
+        if edit:
+            await message.edit_text(text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+        else:
+            await message.reply(text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+    except MessageNotModified:
+        pass
         
     if status_msg:
         try:
@@ -382,4 +407,4 @@ async def paginate_channel_ids(client, callback_query):
     page = int(callback_query.data.split("_")[1])
     channels = await get_channels()
     await send_channel_ids_page(client, callback_query.message, channels, page, edit=True)
-    
+            
