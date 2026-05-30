@@ -3,10 +3,42 @@ import asyncio
 import base64
 import time
 from collections import defaultdict
+
 from pyrogram import Client, filters
 from pyrogram.enums import ParseMode, ChatMemberStatus, ChatAction
-from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery, InputMediaPhoto
+from pyrogram.types import Message, InlineKeyboardMarkup, CallbackQuery, InputMediaPhoto
 from pyrogram.errors import FloodWait, UserNotParticipant
+
+# Kurigram's colored buttons logic embedded directly for compatibility
+from pyrogram.types import InlineKeyboardButton as PyroButton
+
+class ButtonStyle:
+    PRIMARY = "primary"
+    SUCCESS = "success"
+    DANGER = "danger"
+
+class Button(PyroButton):
+    def __init__(self, text, callback_data=None, url=None, web_app=None,
+                 login_url=None, user_id=None, switch_inline_query=None,
+                 switch_inline_query_current_chat=None, callback_game=None,
+                 requires_password=None, pay=None, copy_text=None,
+                 icon_custom_emoji_id=None, style=None):
+        if style is None:
+            lower_text = text.lower()
+            if any(x in lower_text for x in ["close", "cancel", "delete", "ban", "❌", "✖️", "back", "⬅️", "del", "remove", "➖", "🗑", "expire", "reload"]):
+                style = ButtonStyle.DANGER
+            elif any(x in lower_text for x in ["done", "download", "✅", "📥", "success", "add", "➕", "start", "join", "watch", "proceed"]):
+                style = ButtonStyle.SUCCESS
+            else:
+                style = ButtonStyle.PRIMARY
+
+        super().__init__(text, callback_data=callback_data, url=url, web_app=web_app,
+                         login_url=login_url, user_id=user_id, switch_inline_query=switch_inline_query,
+                         switch_inline_query_current_chat=switch_inline_query_current_chat,
+                         callback_game=callback_game, requires_password=requires_password,
+                         pay=pay, copy_text=copy_text, icon_custom_emoji_id=icon_custom_emoji_id)
+        # Hack to attach style attribute for kurigram wrappers if they exist upstream
+        self.style = style
 
 from bot import Bot
 from datetime import datetime, timedelta
@@ -16,18 +48,13 @@ from plugins.newpost import revoke_invite_after_5_minutes
 from helper_func import *
 
 from plugins.fsub import check_fsub
-from plugins.delete import get_del_settings # Expiry aur Time yahan se aayega
+from plugins.delete import get_del_settings 
 
 user_banned_until = {}
-
-# Active timers dict to manage Reload task cancellation
 active_timers = {}
-
-# Broadcast variables
 cancel_lock = asyncio.Lock()
 is_canceled = False
 
-# Dynamic Revoke Timer Task
 async def revoke_invite_dynamic(client, channel_id, link, is_request, delay):
     await asyncio.sleep(delay)
     try:
@@ -35,18 +62,17 @@ async def revoke_invite_dynamic(client, channel_id, link, is_request, delay):
     except:
         pass
 
-# Dynamic Link Expiration Task (Edits message instead of sending new)
 async def expire_link_msg(client: Client, chat_id: int, msg_id: int, delay: int, payload: str):
     await asyncio.sleep(delay)
     try:
         expired_text = (
-            "<b>Pʀᴇᴠɪᴏᴜs ʟɪɴᴋ ᴡᴀs Exᴘɪʀᴇᴅ 🗑\n\n"
-            "Iғ ʏᴏᴜ ᴡᴀɴᴛ ᴛᴏ ɢᴇᴛ ᴛʜᴇ ᴄʜᴀɴɴᴇʟ ᴀɢᴀɪɴ, ᴛʜᴇɴ ᴄʟɪᴄᴋ: [♻️ Cʟɪᴄᴋ Hᴇʀᴇ] ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ ᴇʟsᴇ ᴄʟᴏsᴇ ᴛʜɪs ᴍᴇssᴀɢᴇ.</b>"
+            "<blockquote><b>⚠️ Lɪɴᴋ Exᴘɪʀᴇᴅ 🗑</b>\n\n"
+            "Tʜᴇ ᴘʀᴇᴠɪᴏᴜs ʟɪɴᴋ ʜᴀs ᴛɪᴍᴇᴅ ᴏᴜᴛ. Cʟɪᴄᴋ [♻️ Rᴇʟᴏᴀᴅ Lɪɴᴋ] ᴛᴏ ɢᴇɴᴇʀᴀᴛᴇ ᴀ ғʀᴇsʜ ᴀᴄᴄᴇss ʟɪɴᴋ.</blockquote>"
         )
         expired_buttons = InlineKeyboardMarkup([
             [
-                InlineKeyboardButton("♻️ Cʟɪᴄᴋ Hᴇʀᴇ", callback_data=f"refresh_{payload}"),
-                InlineKeyboardButton("Cʟᴏsᴇ ✖️", callback_data="close")
+                Button("♻️ Rᴇʟᴏᴀᴅ Lɪɴᴋ", callback_data=f"refresh_{payload}", style=ButtonStyle.SUCCESS),
+                Button("Cʟᴏsᴇ ✖️", callback_data="close", style=ButtonStyle.DANGER)
             ]
         ])
         
@@ -60,28 +86,34 @@ async def expire_link_msg(client: Client, chat_id: int, msg_id: int, delay: int,
     except Exception as e:
         print(f"Error in expire_link_msg: {e}")
 
-# Helper to generate/reload link
 async def process_link_generation(client, channel_id, payload, is_request):
     try:
         chat = await client.get_chat(channel_id)
         cname = chat.title
         subs = chat.members_count
     except:
-        cname = "Channel"
-        subs = "Unknown"
+        cname = "Unknown Channel"
+        subs = "---"
 
+    settings = await get_del_settings()
+    exp_mode = settings['expiry_mode']
+    exp_time = settings['expiry_time']
+
+    # CRITICAL FIX: Only check and revoke old if we are FORCED to gen a new one.
     old_link_info = await get_current_invite_link(channel_id)
+    
+    # If exp_mode is OFF and old link exists, just return it. No expiry logic.
+    if not exp_mode and old_link_info:
+         return cname, subs, old_link_info["invite_link"], exp_mode, exp_time
+
+    # If we reach here, we either need a new link (because none exists) 
+    # OR exp_mode is ON and we must force a new one.
     if old_link_info:
         try:
             await client.revoke_chat_invite_link(channel_id, old_link_info["invite_link"])
         except Exception:
             pass
 
-    settings = await get_del_settings()
-    exp_mode = settings['expiry_mode']
-    exp_time = settings['expiry_time']
-
-    # Generate New Link
     invite = await client.create_chat_invite_link(
         chat_id=channel_id,
         expire_date=datetime.now() + timedelta(minutes=exp_time) if exp_mode else None,
@@ -100,7 +132,7 @@ async def start_command(client: Bot, message: Message):
     user_id = message.from_user.id
     if user_id in user_banned_until:
         if datetime.now() < user_banned_until[user_id]:
-            return await message.reply_text("<b><blockquote expandable>You are temporarily banned due to spamming. Try again later.</b>", parse_mode=ParseMode.HTML)
+            return await message.reply_text("<blockquote><b>❌ Sᴘᴀᴍ Pʀᴏᴛᴇᴄᴛɪᴏɴ Aᴄᴛɪᴠᴇ</b>\nYᴏᴜ ᴀʀᴇ ᴛᴇᴍᴘᴏʀᴀʀɪʟʏ ʙᴀɴɴᴇᴅ. Tʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ.</blockquote>", parse_mode=ParseMode.HTML)
             
     await add_user(user_id)
     text = message.text
@@ -114,22 +146,32 @@ async def start_command(client: Bot, message: Message):
             channel_id = await get_channel_by_encoded_link2(base64_string) if is_request else await get_channel_by_encoded_link(base64_string)
             
             if not channel_id:
-                return await message.reply_text("<b><blockquote expandable>Invalid or expired invite link.</b>", parse_mode=ParseMode.HTML)
+                return await message.reply_text("<blockquote><b>❌ Iɴᴠᴀʟɪᴅ Rᴇǫᴜᴇsᴛ</b>\nTʜᴇ ʟɪɴᴋ ʏᴏᴜ ᴄʟɪᴄᴋᴇᴅ ɪs ɪɴᴠᴀʟɪᴅ ᴏʀ ᴇxᴘɪʀᴇᴅ.</blockquote>", parse_mode=ParseMode.HTML)
 
             from database.database import get_original_link
             original_link = await get_original_link(channel_id)
             if original_link:
-                return await message.reply_text("<b><blockquote expandable>ʜᴇʀᴇ ɪs ʏᴏᴜʀ ʟɪɴᴋ! ᴄʟɪᴄᴋ ʙᴇʟᴏᴡ ᴛᴏ ᴘʀᴏᴄᴇᴇᴅ</b>", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("• Proceed to Link •", url=original_link)]]), parse_mode=ParseMode.HTML)
+                return await message.reply_text(
+                    "<blockquote><b>✅ Sᴜᴄᴄᴇssғᴜʟ!</b>\nHᴇʀᴇ ɪs ʏᴏᴜʀ ᴀᴄᴄᴇss ʟɪɴᴋ.</blockquote>", 
+                    reply_markup=InlineKeyboardMarkup([[Button("• Pʀᴏᴄᴇᴇᴅ ᴛᴏ Lɪɴᴋ •", url=original_link, style=ButtonStyle.SUCCESS)]]), 
+                    parse_mode=ParseMode.HTML
+                )
 
-            wait_msg = await message.reply_text("<b>Please wait...</b>", parse_mode=ParseMode.HTML)
+            wait_msg = await message.reply_text("<b><blockquote>🔄 Pʀᴏᴄᴇssɪɴɢ ʏᴏᴜʀ ʀᴇǫᴜᴇsᴛ...</blockquote></b>", parse_mode=ParseMode.HTML)
             
             cname, subs, invite_link, exp_mode, exp_time = await process_link_generation(client, channel_id, payload, is_request)
             
-            exp_text = f"\n\n<blockquote>⧗ ʟɪɴᴋ ᴇxᴘɪʀᴇs ɪɴ {exp_time} ᴍɪɴ..ᴄʟɪᴄᴋ ʀᴇʟᴏᴀᴅ ɪғ ɪᴛ ᴇxᴘɪʀᴇs.</blockquote>" if exp_mode else ""
-            caption = f"<b>◍ ʜᴇʀᴇ ɪs ʏᴏᴜʀ ʟɪɴᴋ ғᴏʀ {cname}!\n◍ sᴜʙs: {subs}{exp_text}</b>"
+            exp_text = f"\n<blockquote>⏳ <b>Nᴏᴛᴇ:</b> Tʜɪs ʟɪɴᴋ ᴇxᴘɪʀᴇs ɪɴ {exp_time} ᴍɪɴ. Cʟɪᴄᴋ 'Rᴇʟᴏᴀᴅ' ɪғ ɪᴛ ᴛɪᴍᴇs ᴏᴜᴛ.</blockquote>" if exp_mode else ""
+            caption = f"<b>◍ Hᴇʀᴇ ɪs ʏᴏᴜʀ ʟɪɴᴋ ғᴏʀ:</b> <code>{cname}</code>\n<b>◍ Cᴜʀʀᴇɴᴛ Sᴜʙs:</b> {subs}\n{exp_text}"
             
-            button_text = "• ʀᴇǫᴜᴇsᴛ ᴛᴏ ᴊᴏɪɴ •" if is_request else "• ᴊᴏɪɴ •"
-            buttons = InlineKeyboardMarkup([[InlineKeyboardButton(button_text, url=invite_link), InlineKeyboardButton("• ʀᴇʟᴏᴀᴅ •", callback_data=f"refresh_{payload}")]])
+            button_text = "• Rᴇǫᴜᴇsᴛ Jᴏɪɴ •" if is_request else "• Jᴏɪɴ Cʜᴀɴɴᴇʟ •"
+            
+            # Setup buttons. Only show reload if expiry mode is ON.
+            btn_row = [Button(button_text, url=invite_link, style=ButtonStyle.SUCCESS)]
+            if exp_mode:
+                btn_row.append(Button("♻️ Rᴇʟᴏᴀᴅ", callback_data=f"refresh_{payload}", style=ButtonStyle.PRIMARY))
+
+            buttons = InlineKeyboardMarkup([btn_row])
 
             await asyncio.sleep(0.5)
             await wait_msg.delete()
@@ -146,15 +188,17 @@ async def start_command(client: Bot, message: Message):
                 is_user_admin = message.from_user.id == OWNER_ID or await is_admin(message.from_user.id)
             except: pass
             if is_user_admin:
-                await message.reply_text(f"<b>⚠️ ADMIN DEBUG ERROR:</b>\n<code>{e}</code>", parse_mode=ParseMode.HTML)
+                await message.reply_text(f"<blockquote><b>⚠️ ADMIN DEBUG ERROR:</b>\n<code>{e}</code></blockquote>", parse_mode=ParseMode.HTML)
             else:
-                await message.reply_text("<b><blockquote expandable>Invalid or expired invite link.</blockquote></b>", parse_mode=ParseMode.HTML)
+                await message.reply_text("<blockquote><b>❌ Eʀʀᴏʀ</b>\nIɴᴠᴀʟɪᴅ ᴏʀ ᴇxᴘɪʀᴇᴅ ɪɴᴠɪᴛᴇ ʟɪɴᴋ.</blockquote>", parse_mode=ParseMode.HTML)
     else:
-        inline_buttons = InlineKeyboardMarkup([[InlineKeyboardButton("• ᴀʙᴏᴜᴛ", callback_data="about"), InlineKeyboardButton("• ᴄʜᴀɴɴᴇʟs", callback_data="channels")], [InlineKeyboardButton("• Close •", callback_data="close")]])
+        inline_buttons = InlineKeyboardMarkup([
+            [Button("• Aʙᴏᴜᴛ •", callback_data="about", style=ButtonStyle.PRIMARY), 
+             Button("• Cʜᴀɴɴᴇʟs •", callback_data="channels", style=ButtonStyle.PRIMARY)], 
+            [Button("• Cʟᴏsᴇ •", callback_data="close", style=ButtonStyle.DANGER)]
+        ])
         await message.reply_photo(photo=START_PIC, caption=START_MSG, reply_markup=inline_buttons, parse_mode=ParseMode.HTML)
 
-
-# 🔥 NAYA SEAMLESS RELOAD CALLBACK 🔥
 @Bot.on_callback_query(filters.regex(r"^refresh_"))
 async def refresh_link_callback(client: Bot, query: CallbackQuery):
     payload = query.data.split("refresh_")[1]
@@ -164,28 +208,30 @@ async def refresh_link_callback(client: Bot, query: CallbackQuery):
     channel_id = await get_channel_by_encoded_link2(base64_string) if is_request else await get_channel_by_encoded_link(base64_string)
     
     if not channel_id:
-        return await query.answer("Invalid Link!", show_alert=True)
+        return await query.answer("Invalid or missing Link Data!", show_alert=True)
         
     cname, subs, invite_link, exp_mode, exp_time = await process_link_generation(client, channel_id, payload, is_request)
 
-    exp_text = f"\n\n<blockquote>⧗ ʟɪɴᴋ ᴇxᴘɪʀᴇs ɪɴ {exp_time} ᴍɪɴ..ᴄʟɪᴄᴋ ʀᴇʟᴏᴀᴅ ɪғ ɪᴛ ᴇxᴘɪʀᴇs.</blockquote>" if exp_mode else ""
-    caption = f"<b>◍ ʜᴇʀᴇ ɪs ʏᴏᴜʀ ʟɪɴᴋ ғᴏʀ {cname}!\n◍ sᴜʙs: {subs}{exp_text}</b>"
+    exp_text = f"\n<blockquote>⏳ <b>Nᴏᴛᴇ:</b> Tʜɪs ʟɪɴᴋ ᴇxᴘɪʀᴇs ɪɴ {exp_time} ᴍɪɴ. Cʟɪᴄᴋ 'Rᴇʟᴏᴀᴅ' ɪғ ɪᴛ ᴛɪᴍᴇs ᴏᴜᴛ.</blockquote>" if exp_mode else ""
+    caption = f"<b>◍ Hᴇʀᴇ ɪs ʏᴏᴜʀ ʟɪɴᴋ ғᴏʀ:</b> <code>{cname}</code>\n<b>◍ Cᴜʀʀᴇɴᴛ Sᴜʙs:</b> {subs}\n{exp_text}"
     
-    button_text = "• ʀᴇǫᴜᴇsᴛ ᴛᴏ ᴊᴏɪɴ •" if is_request else "• ᴊᴏɪɴ •"
-    buttons = InlineKeyboardMarkup([[InlineKeyboardButton(button_text, url=invite_link), InlineKeyboardButton("• ʀᴇʟᴏᴀᴅ •", callback_data=f"refresh_{payload}")]])
+    button_text = "• Rᴇǫᴜᴇsᴛ Jᴏɪɴ •" if is_request else "• Jᴏɪɴ Cʜᴀɴɴᴇʟ •"
+    btn_row = [Button(button_text, url=invite_link, style=ButtonStyle.SUCCESS)]
+    if exp_mode:
+        btn_row.append(Button("♻️ Rᴇʟᴏᴀᴅ", callback_data=f"refresh_{payload}", style=ButtonStyle.PRIMARY))
+        
+    buttons = InlineKeyboardMarkup([btn_row])
 
-    # Cancel purana timer taki naya wala message clash na kare
     if query.message.id in active_timers:
         active_timers[query.message.id].cancel()
 
     await query.message.edit_caption(caption=caption, reply_markup=buttons, parse_mode=ParseMode.HTML)
-    await query.answer("✅ Lɪɴᴋ Rᴇʟᴏᴀᴅᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ! ⏳ Tɪᴍᴇʀ Rᴇsᴇᴛ.", show_alert=True)
+    await query.answer("✅ Lɪɴᴋ Rᴇʟᴏᴀᴅᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!", show_alert=True)
 
     if exp_mode:
         task = asyncio.create_task(expire_link_msg(client, query.message.chat.id, query.message.id, exp_time * 60, payload))
         active_timers[query.message.id] = task
         asyncio.create_task(revoke_invite_dynamic(client, channel_id, invite_link, is_request, exp_time * 60))
-
 
 @Bot.on_callback_query(filters.regex("close"))
 async def close_callback(client: Bot, callback_query):
@@ -196,11 +242,12 @@ async def close_callback(client: Bot, callback_query):
 async def check_sub_callback(client: Bot, callback_query: CallbackQuery):
     user_id = callback_query.from_user.id
     fsub_channels = await get_fsub_channels()
-    if not fsub_channels: return await callback_query.message.edit_text("<b>No FSub channels configured!</b>", parse_mode=ParseMode.HTML)
+    if not fsub_channels: 
+        return await callback_query.message.edit_text("<blockquote>No FSub channels configured!</blockquote>", parse_mode=ParseMode.HTML)
     
     is_subscribed, subscription_message, subscription_buttons = await check_subscription_status(client, user_id, fsub_channels)
     if is_subscribed:
-        await callback_query.message.edit_text("<b>You are subscribed to all required channels! Use /start to proceed.</b>", parse_mode=ParseMode.HTML)
+        await callback_query.message.edit_text("<blockquote><b>✅ Yᴏᴜ ᴀʀᴇ ᴠᴇʀɪғɪᴇᴅ.</b>\nUsᴇ /start ᴛᴏ ᴘʀᴏᴄᴇᴇᴅ.</blockquote>", parse_mode=ParseMode.HTML)
     else:
         await callback_query.message.edit_text(subscription_message, reply_markup=subscription_buttons, parse_mode=ParseMode.HTML)
 
@@ -209,16 +256,18 @@ REPLY_ERROR = "<code>Use this command as a reply to any Telegram message without
 
 @Bot.on_message(filters.command('status') & filters.private & is_owner_or_admin)
 async def info(client: Bot, message: Message):   
-    reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton("• Close •", callback_data="close")]])
+    reply_markup = InlineKeyboardMarkup([[Button("• Cʟᴏsᴇ •", callback_data="close", style=ButtonStyle.DANGER)]])
     start_time = time.time()
-    temp_msg = await message.reply("<b><i>Processing...</i></b>", quote=True, parse_mode=ParseMode.HTML)
+    temp_msg = await message.reply("<blockquote><b><i>🔄 Pʀᴏᴄᴇssɪɴɢ Sᴛᴀᴛᴜs...</i></b></blockquote>", quote=True, parse_mode=ParseMode.HTML)
     end_time = time.time()
     ping_time = (end_time - start_time) * 1000
     users = await full_userbase()
     now = datetime.now()
     delta = now - client.uptime
     bottime = get_readable_time(delta.seconds)
-    await temp_msg.edit(f"<b>Users: {len(users)}\n\nUptime: {bottime}\n\nPing: {ping_time:.2f} ms</b>", reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+    
+    status_cap = f"<blockquote><b>🤖 Bᴏᴛ Sᴛᴀᴛᴜs ʀᴇᴘᴏʀᴛ</b>\n\n👥 <b>Tᴏᴛᴀʟ Usᴇʀs:</b> {len(users)}\n⏱ <b>Uᴘᴛɪᴍᴇ:</b> {bottime}\n⚡ <b>Pɪɴɢ:</b> {ping_time:.2f} ms</blockquote>"
+    await temp_msg.edit(status_cap, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
 
 @Bot.on_message(filters.command('broadcast') & filters.private & is_owner_or_admin)
 async def send_text(client: Bot, message: Message):
@@ -238,10 +287,10 @@ async def send_text(client: Bot, message: Message):
         total = len(query)
         successful = blocked = deleted = unsuccessful = 0
 
-        pls_wait = await message.reply("<i>Broadcasting message... This will take some time.</i>", parse_mode=ParseMode.HTML)
+        pls_wait = await message.reply("<blockquote><i>🔄 Bʀᴏᴀᴅᴄᴀsᴛɪɴɢ ᴍᴇssᴀɢᴇ... Pʟᴇᴀsᴇ ᴡᴀɪᴛ.</i></blockquote>", parse_mode=ParseMode.HTML)
         bar_length = 20
         final_progress_bar = "●" * bar_length
-        complete_msg = f"🤖 {broad_mode}Broadcast Completed ✅"
+        complete_msg = f"🤖 {broad_mode}Bʀᴏᴀᴅᴄᴀsᴛ Cᴏᴍᴘʟᴇᴛᴇᴅ ✅"
         progress_bar = ''
         last_update_percentage = percent_complete = 0
         update_interval = 0.05
@@ -250,7 +299,7 @@ async def send_text(client: Bot, message: Message):
             async with cancel_lock:
                 if is_canceled:
                     final_progress_bar = progress_bar
-                    complete_msg = f"🤖 {broad_mode}Broadcast Canceled ❌"
+                    complete_msg = f"🤖 {broad_mode}Bʀᴏᴀᴅᴄᴀsᴛ Cᴀɴᴄᴇʟᴇᴅ ❌"
                     break
             try:
                 await broadcast_msg.copy(chat_id, disable_notification=mode)
@@ -270,14 +319,14 @@ async def send_text(client: Bot, message: Message):
             if percent_complete - last_update_percentage >= update_interval or last_update_percentage == 0:
                 num_blocks = int(percent_complete * bar_length)
                 progress_bar = "●" * num_blocks + "○" * (bar_length - num_blocks)
-                status_update = f"""<b>🤖 {broad_mode}Broadcast in Progress...\n\nProgress: [{progress_bar}] {percent_complete:.0%}\n\nTotal Users: {total}\nSuccessful: {successful}\nBlocked Users: {blocked}\nDeleted Accounts: {deleted}\nUnsuccessful: {unsuccessful}</b>\n\n<i>To stop the broadcast, use: /cancel</i>"""
+                status_update = f"""<blockquote><b>🤖 {broad_mode}Bʀᴏᴀᴅᴄᴀsᴛ ɪɴ Pʀᴏɢʀᴇss...</b>\n\n<b>Pʀᴏɢʀᴇss:</b> [{progress_bar}] {percent_complete:.0%}\n\n<b>Tᴏᴛᴀʟ Usᴇʀs:</b> {total}\n✅ <b>Sᴜᴄᴄᴇssғᴜʟ:</b> {successful}\n🚫 <b>Bʟᴏᴄᴋᴇᴅ Usᴇʀs:</b> {blocked}\n🗑 <b>Dᴇʟᴇᴛᴇᴅ Aᴄᴄᴏᴜɴᴛs:</b> {deleted}\n❌ <b>Uɴsᴜᴄᴄᴇssғᴜʟ:</b> {unsuccessful}</blockquote>\n\n<i>Tᴏ sᴛᴏᴘ ᴛʜᴇ ʙʀᴏᴀᴅᴄᴀsᴛ, ᴜsᴇ: /cancel</i>"""
                 await pls_wait.edit(status_update, parse_mode=ParseMode.HTML)
                 last_update_percentage = percent_complete
 
-        final_status = f"""<b>{complete_msg}\n\nProgress: [{final_progress_bar}] {percent_complete:.0%}\n\nTotal Users: {total}\nSuccessful: {successful}\nBlocked Users: {blocked}\nDeleted Accounts: {deleted}\nUnsuccessful: {unsuccessful}</b>"""
+        final_status = f"""<blockquote><b>{complete_msg}</b>\n\n<b>Pʀᴏɢʀᴇss:</b> [{final_progress_bar}] {percent_complete:.0%}\n\n<b>Tᴏᴛᴀʟ Usᴇʀs:</b> {total}\n✅ <b>Sᴜᴄᴄᴇssғᴜʟ:</b> {successful}\n🚫 <b>Bʟᴏᴄᴋᴇᴅ Usᴇʀs:</b> {blocked}\n🗑 <b>Dᴇʟᴇᴛᴇᴅ Aᴄᴄᴏᴜɴᴛs:</b> {deleted}\n❌ <b>Uɴsᴜᴄᴄᴇssғᴜʟ:</b> {unsuccessful}</blockquote>"""
         return await pls_wait.edit(final_status, parse_mode=ParseMode.HTML)
     else:
-        msg = await message.reply(REPLY_ERROR, parse_mode=ParseMode.HTML)
+        msg = await message.reply(f"<blockquote>{REPLY_ERROR}</blockquote>", parse_mode=ParseMode.HTML)
         await asyncio.sleep(8)
         await msg.delete()
 
@@ -291,16 +340,32 @@ async def cb_handler(client: Bot, query: CallbackQuery):
         except: pass
     elif data == "about":
         user = await client.get_users(OWNER_ID)
-        user_link = f"https://t.me/{user.username}" if user.username else f"tg://openmessage?user_id={OWNER_ID}"
-        await query.edit_message_media(InputMediaPhoto("https://envs.sh/Wdj.jpg", ABOUT_TXT), reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('• ʙᴀᴄᴋ', callback_data='start'), InlineKeyboardButton('ᴄʟᴏsᴇ •', callback_data='close')]]))
+        await query.edit_message_media(
+            InputMediaPhoto("https://envs.sh/Wdj.jpg", ABOUT_TXT), 
+            reply_markup=InlineKeyboardMarkup([
+                [Button('• Bᴀᴄᴋ •', callback_data='start', style=ButtonStyle.PRIMARY), 
+                 Button('• Cʟᴏsᴇ •', callback_data='close', style=ButtonStyle.DANGER)]
+            ])
+        )
     elif data == "channels":
         user = await client.get_users(OWNER_ID)
-        user_link = f"https://t.me/{user.username}" if user.username else f"tg://openmessage?user_id={OWNER_ID}" 
-        await query.edit_message_media(InputMediaPhoto("https://envs.sh/Wdj.jpg", CHANNELS_TXT), reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('• ʙᴀᴄᴋ', callback_data='start'), InlineKeyboardButton('home•', callback_data='setting')]]))
+        await query.edit_message_media(
+            InputMediaPhoto("https://envs.sh/Wdj.jpg", CHANNELS_TXT), 
+            reply_markup=InlineKeyboardMarkup([
+                [Button('• Bᴀᴄᴋ •', callback_data='start', style=ButtonStyle.PRIMARY), 
+                 Button('• Hᴏᴍᴇ •', callback_data='setting', style=ButtonStyle.PRIMARY)]
+            ])
+        )
     elif data in ["start", "home"]:
-        inline_buttons = InlineKeyboardMarkup([[InlineKeyboardButton("• ᴀʙᴏᴜᴛ", callback_data="about"), InlineKeyboardButton("• ᴄʜᴀɴɴᴇʟs", callback_data="channels")], [InlineKeyboardButton("• Close •", callback_data="close")]])
-        try: await query.edit_message_media(InputMediaPhoto(START_PIC, START_MSG), reply_markup=inline_buttons)
-        except Exception as e: await query.edit_message_text(START_MSG, reply_markup=inline_buttons, parse_mode=ParseMode.HTML)
+        inline_buttons = InlineKeyboardMarkup([
+            [Button("• Aʙᴏᴜᴛ •", callback_data="about", style=ButtonStyle.PRIMARY), 
+             Button("• Cʜᴀɴɴᴇʟs •", callback_data="channels", style=ButtonStyle.PRIMARY)], 
+            [Button("• Cʟᴏsᴇ •", callback_data="close", style=ButtonStyle.DANGER)]
+        ])
+        try: 
+            await query.edit_message_media(InputMediaPhoto(START_PIC, START_MSG), reply_markup=inline_buttons)
+        except Exception as e: 
+            await query.edit_message_text(START_MSG, reply_markup=inline_buttons, parse_mode=ParseMode.HTML)
 
 def delete_after_delay(msg, delay):
     async def inner():
@@ -308,4 +373,4 @@ def delete_after_delay(msg, delay):
         try: await msg.delete()
         except: pass
     return inner()
-    
+                
