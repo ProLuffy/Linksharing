@@ -11,9 +11,9 @@ from pyrogram.errors import InviteHashExpired, InviteRequestSent, MessageNotModi
 from pyrogram.types import InlineKeyboardButton as PyroButton
 
 from database.database import save_channel, delete_channel, get_channels
-from database.database import save_encoded_link, save_encoded_link2, encode
+from database.database import *
 from config import *
-from helper_func import is_owner_or_admin
+from helper_func import *
 
 # --- NATIVE KURIGRAM COLORED BUTTONS ---
 class Button(PyroButton):
