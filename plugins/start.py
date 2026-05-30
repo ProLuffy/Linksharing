@@ -1,16 +1,12 @@
 # +++ Modified By Yato [telegram username: @i_killed_my_clan & @ProYato] +++ 
-import asyncio
-import base64
-import time
-from collections import defaultdict
-from datetime import datetime, timedelta
 
-# DHYAN DE YAHAN: Pyrogram ki jagah seedha KURIGRAM import ho raha hai Button ke liye
-from kurigram import Client, filters
-from kurigram.enums import ParseMode, ChatMemberStatus, ChatAction, ButtonStyle
-from kurigram.types import Message, InlineKeyboardMarkup, CallbackQuery, InputMediaPhoto
-from kurigram.types import InlineKeyboardButton as PyroButton
+# BAAKI IMPORTS YAHAN RAKHNA...
 
+# 🔥 TERA ORIGINAL PYROGRAM IMPORT HI RAHEGA 🔥
+from pyrogram import Client, filters
+from pyrogram.enums import ParseMode, ChatMemberStatus, ChatAction, ButtonStyle
+from pyrogram.types import Message, InlineKeyboardMarkup, CallbackQuery, InputMediaPhoto
+from pyrogram.types import InlineKeyboardButton as PyroButton
 from pyrogram.errors import UserNotParticipant, FloodWait, MessageNotModified, RPCError, UserIsBlocked, InputUserDeactivated
 
 from bot import Bot
@@ -21,7 +17,7 @@ from helper_func import *
 from plugins.fsub import check_fsub
 from plugins.delete import get_del_settings 
 
-# --- 🔥 KURIGRAM COLORED BUTTONS 🔥 ---
+# --- 🔥 KURIGRAM COLORED BUTTONS (Works natively with Kurigram's Pyrogram hook) 🔥 ---
 class Button(PyroButton):
     def __init__(self, text, callback_data=None, url=None, web_app=None,
                  login_url=None, user_id=None, switch_inline_query=None,
@@ -29,7 +25,7 @@ class Button(PyroButton):
                  requires_password=None, pay=None, copy_text=None,
                  icon_custom_emoji_id=None, style=None):
         if style is None:
-            # Semantic coloring based on button text
+            # Semantic coloring
             lower_text = text.lower()
             if any(x in lower_text for x in ["close", "cancel", "delete", "ban", "❌", "✖️", "back", "⬅️", "del", "remove", "➖", "🗑", "expire", "reload", "previous"]):
                 style = ButtonStyle.DANGER
@@ -38,12 +34,14 @@ class Button(PyroButton):
             else:
                 style = ButtonStyle.PRIMARY
 
+        # Yahan style pass hoga kyunki Kurigram isey background me accept kar lega
         super().__init__(text, callback_data=callback_data, url=url, web_app=web_app,
                          login_url=login_url, user_id=user_id, switch_inline_query=switch_inline_query,
                          switch_inline_query_current_chat=switch_inline_query_current_chat,
                          callback_game=callback_game, requires_password=requires_password,
                          pay=pay, copy_text=copy_text, icon_custom_emoji_id=icon_custom_emoji_id,
                          style=style)
+
 
 
 user_banned_until = {}
