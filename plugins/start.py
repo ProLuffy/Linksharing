@@ -1,15 +1,24 @@
-# +++ Modified By Yato [telegram username: @i_killed_my_clan & @ProYato] +++ 
+# +++ Modified By Yato [telegram username: @i_killed_my_clan & @ProYato] +++  
 import asyncio
 import base64
 import time
 from collections import defaultdict
+from datetime import datetime, timedelta
 
 from pyrogram import Client, filters
 from pyrogram.enums import ParseMode, ChatMemberStatus, ChatAction
 from pyrogram.types import Message, InlineKeyboardMarkup, CallbackQuery, InputMediaPhoto
-from pyrogram.errors import FloodWait, UserNotParticipant
+from pyrogram.errors import UserNotParticipant, FloodWait, MessageNotModified, RPCError, UserIsBlocked, InputUserDeactivated
 
-# Kurigram's colored buttons logic embedded directly for compatibility
+from bot import Bot
+from config import *
+from database.database import *
+from helper_func import *
+
+from plugins.fsub import check_fsub
+from plugins.delete import get_del_settings 
+
+# --- KURIGRAM COLORED BUTTONS LOGIC ---
 from pyrogram.types import InlineKeyboardButton as PyroButton
 
 class ButtonStyle:
@@ -25,9 +34,9 @@ class Button(PyroButton):
                  icon_custom_emoji_id=None, style=None):
         if style is None:
             lower_text = text.lower()
-            if any(x in lower_text for x in ["close", "cancel", "delete", "ban", "❌", "✖️", "back", "⬅️", "del", "remove", "➖", "🗑", "expire", "reload"]):
+            if any(x in lower_text for x in ["close", "cancel", "delete", "ban", "❌", "✖️", "back", "⬅️", "del", "remove", "➖", "🗑", "expire", "reload", "previous"]):
                 style = ButtonStyle.DANGER
-            elif any(x in lower_text for x in ["done", "download", "✅", "📥", "success", "add", "➕", "start", "join", "watch", "proceed"]):
+            elif any(x in lower_text for x in ["done", "download", "✅", "📥", "success", "add", "➕", "start", "join", "watch", "proceed", "next"]):
                 style = ButtonStyle.SUCCESS
             else:
                 style = ButtonStyle.PRIMARY
@@ -37,18 +46,7 @@ class Button(PyroButton):
                          switch_inline_query_current_chat=switch_inline_query_current_chat,
                          callback_game=callback_game, requires_password=requires_password,
                          pay=pay, copy_text=copy_text, icon_custom_emoji_id=icon_custom_emoji_id)
-        # Hack to attach style attribute for kurigram wrappers if they exist upstream
         self.style = style
-
-from bot import Bot
-from datetime import datetime, timedelta
-from config import *
-from database.database import *
-from plugins.newpost import revoke_invite_after_5_minutes
-from helper_func import *
-
-from plugins.fsub import check_fsub
-from plugins.delete import get_del_settings 
 
 user_banned_until = {}
 active_timers = {}
@@ -99,15 +97,11 @@ async def process_link_generation(client, channel_id, payload, is_request):
     exp_mode = settings['expiry_mode']
     exp_time = settings['expiry_time']
 
-    # CRITICAL FIX: Only check and revoke old if we are FORCED to gen a new one.
     old_link_info = await get_current_invite_link(channel_id)
     
-    # If exp_mode is OFF and old link exists, just return it. No expiry logic.
     if not exp_mode and old_link_info:
          return cname, subs, old_link_info["invite_link"], exp_mode, exp_time
 
-    # If we reach here, we either need a new link (because none exists) 
-    # OR exp_mode is ON and we must force a new one.
     if old_link_info:
         try:
             await client.revoke_chat_invite_link(channel_id, old_link_info["invite_link"])
@@ -122,7 +116,6 @@ async def process_link_generation(client, channel_id, payload, is_request):
 
     await save_invite_link(channel_id, invite.invite_link, is_request)
     return cname, subs, invite.invite_link, exp_mode, exp_time
-
 
 @Bot.on_message(filters.command('start') & filters.private)
 async def start_command(client: Bot, message: Message):
@@ -166,7 +159,6 @@ async def start_command(client: Bot, message: Message):
             
             button_text = "• Rᴇǫᴜᴇsᴛ Jᴏɪɴ •" if is_request else "• Jᴏɪɴ Cʜᴀɴɴᴇʟ •"
             
-            # Setup buttons. Only show reload if expiry mode is ON.
             btn_row = [Button(button_text, url=invite_link, style=ButtonStyle.SUCCESS)]
             if exp_mode:
                 btn_row.append(Button("♻️ Rᴇʟᴏᴀᴅ", callback_data=f"refresh_{payload}", style=ButtonStyle.PRIMARY))
@@ -224,35 +216,18 @@ async def refresh_link_callback(client: Bot, query: CallbackQuery):
 
     if query.message.id in active_timers:
         active_timers[query.message.id].cancel()
-
-    await query.message.edit_caption(caption=caption, reply_markup=buttons, parse_mode=ParseMode.HTML)
+        
+    try:
+        await query.message.edit_caption(caption=caption, reply_markup=buttons, parse_mode=ParseMode.HTML)
+    except MessageNotModified:
+        pass
+        
     await query.answer("✅ Lɪɴᴋ Rᴇʟᴏᴀᴅᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!", show_alert=True)
 
     if exp_mode:
         task = asyncio.create_task(expire_link_msg(client, query.message.chat.id, query.message.id, exp_time * 60, payload))
         active_timers[query.message.id] = task
         asyncio.create_task(revoke_invite_dynamic(client, channel_id, invite_link, is_request, exp_time * 60))
-
-@Bot.on_callback_query(filters.regex("close"))
-async def close_callback(client: Bot, callback_query):
-    await callback_query.answer()
-    await callback_query.message.delete()
-
-@Bot.on_callback_query(filters.regex("check_sub"))
-async def check_sub_callback(client: Bot, callback_query: CallbackQuery):
-    user_id = callback_query.from_user.id
-    fsub_channels = await get_fsub_channels()
-    if not fsub_channels: 
-        return await callback_query.message.edit_text("<blockquote>No FSub channels configured!</blockquote>", parse_mode=ParseMode.HTML)
-    
-    is_subscribed, subscription_message, subscription_buttons = await check_subscription_status(client, user_id, fsub_channels)
-    if is_subscribed:
-        await callback_query.message.edit_text("<blockquote><b>✅ Yᴏᴜ ᴀʀᴇ ᴠᴇʀɪғɪᴇᴅ.</b>\nUsᴇ /start ᴛᴏ ᴘʀᴏᴄᴇᴇᴅ.</blockquote>", parse_mode=ParseMode.HTML)
-    else:
-        await callback_query.message.edit_text(subscription_message, reply_markup=subscription_buttons, parse_mode=ParseMode.HTML)
-
-WAIT_MSG = "<b>Processing...</b>"
-REPLY_ERROR = "<code>Use this command as a reply to any Telegram message without any spaces.</code>"
 
 @Bot.on_message(filters.command('status') & filters.private & is_owner_or_admin)
 async def info(client: Bot, message: Message):   
@@ -320,42 +295,75 @@ async def send_text(client: Bot, message: Message):
                 num_blocks = int(percent_complete * bar_length)
                 progress_bar = "●" * num_blocks + "○" * (bar_length - num_blocks)
                 status_update = f"""<blockquote><b>🤖 {broad_mode}Bʀᴏᴀᴅᴄᴀsᴛ ɪɴ Pʀᴏɢʀᴇss...</b>\n\n<b>Pʀᴏɢʀᴇss:</b> [{progress_bar}] {percent_complete:.0%}\n\n<b>Tᴏᴛᴀʟ Usᴇʀs:</b> {total}\n✅ <b>Sᴜᴄᴄᴇssғᴜʟ:</b> {successful}\n🚫 <b>Bʟᴏᴄᴋᴇᴅ Usᴇʀs:</b> {blocked}\n🗑 <b>Dᴇʟᴇᴛᴇᴅ Aᴄᴄᴏᴜɴᴛs:</b> {deleted}\n❌ <b>Uɴsᴜᴄᴄᴇssғᴜʟ:</b> {unsuccessful}</blockquote>\n\n<i>Tᴏ sᴛᴏᴘ ᴛʜᴇ ʙʀᴏᴀᴅᴄᴀsᴛ, ᴜsᴇ: /cancel</i>"""
-                await pls_wait.edit(status_update, parse_mode=ParseMode.HTML)
+                try:
+                    await pls_wait.edit(status_update, parse_mode=ParseMode.HTML)
+                except MessageNotModified:
+                    pass
                 last_update_percentage = percent_complete
 
         final_status = f"""<blockquote><b>{complete_msg}</b>\n\n<b>Pʀᴏɢʀᴇss:</b> [{final_progress_bar}] {percent_complete:.0%}\n\n<b>Tᴏᴛᴀʟ Usᴇʀs:</b> {total}\n✅ <b>Sᴜᴄᴄᴇssғᴜʟ:</b> {successful}\n🚫 <b>Bʟᴏᴄᴋᴇᴅ Usᴇʀs:</b> {blocked}\n🗑 <b>Dᴇʟᴇᴛᴇᴅ Aᴄᴄᴏᴜɴᴛs:</b> {deleted}\n❌ <b>Uɴsᴜᴄᴄᴇssғᴜʟ:</b> {unsuccessful}</blockquote>"""
-        return await pls_wait.edit(final_status, parse_mode=ParseMode.HTML)
+        try:
+            return await pls_wait.edit(final_status, parse_mode=ParseMode.HTML)
+        except MessageNotModified:
+            pass
     else:
-        msg = await message.reply(f"<blockquote>{REPLY_ERROR}</blockquote>", parse_mode=ParseMode.HTML)
+        msg = await message.reply(f"<blockquote><code>Use this command as a reply to any Telegram message without any spaces.</code></blockquote>", parse_mode=ParseMode.HTML)
         await asyncio.sleep(8)
         await msg.delete()
 
+# --- FIXED CALLBACK HANDLER ---
 @Bot.on_callback_query()
 async def cb_handler(client: Bot, query: CallbackQuery):
     data = query.data  
     chat_id = query.message.chat.id
+    
     if data == "close":
         await query.message.delete()
         try: await query.message.reply_to_message.delete()
         except: pass
+        
+    elif data == "check_sub":
+        user_id = query.from_user.id
+        fsub_channels = await get_fsub_channels()
+        if not fsub_channels: 
+            return await query.message.edit_text("<blockquote>No FSub channels configured!</blockquote>", parse_mode=ParseMode.HTML)
+        
+        is_subscribed, subscription_message, subscription_buttons = await check_subscription_status(client, user_id, fsub_channels)
+        if is_subscribed:
+            try:
+                await query.message.edit_text("<blockquote><b>✅ Yᴏᴜ ᴀʀᴇ ᴠᴇʀɪғɪᴇᴅ.</b>\nUsᴇ /start ᴛᴏ ᴘʀᴏᴄᴇᴇᴅ.</blockquote>", parse_mode=ParseMode.HTML)
+            except MessageNotModified:
+                pass
+        else:
+            try:
+                await query.message.edit_text(subscription_message, reply_markup=subscription_buttons, parse_mode=ParseMode.HTML)
+            except MessageNotModified:
+                pass
+                
     elif data == "about":
-        user = await client.get_users(OWNER_ID)
-        await query.edit_message_media(
-            InputMediaPhoto("https://envs.sh/Wdj.jpg", ABOUT_TXT), 
-            reply_markup=InlineKeyboardMarkup([
-                [Button('• Bᴀᴄᴋ •', callback_data='start', style=ButtonStyle.PRIMARY), 
-                 Button('• Cʟᴏsᴇ •', callback_data='close', style=ButtonStyle.DANGER)]
-            ])
-        )
+        try:
+            await query.edit_message_media(
+                InputMediaPhoto("https://envs.sh/Wdj.jpg", ABOUT_TXT), 
+                reply_markup=InlineKeyboardMarkup([
+                    [Button('• Bᴀᴄᴋ •', callback_data='start', style=ButtonStyle.PRIMARY), 
+                     Button('• Cʟᴏsᴇ •', callback_data='close', style=ButtonStyle.DANGER)]
+                ])
+            )
+        except MessageNotModified:
+            pass
+            
     elif data == "channels":
-        user = await client.get_users(OWNER_ID)
-        await query.edit_message_media(
-            InputMediaPhoto("https://envs.sh/Wdj.jpg", CHANNELS_TXT), 
-            reply_markup=InlineKeyboardMarkup([
-                [Button('• Bᴀᴄᴋ •', callback_data='start', style=ButtonStyle.PRIMARY), 
-                 Button('• Hᴏᴍᴇ •', callback_data='setting', style=ButtonStyle.PRIMARY)]
-            ])
-        )
+        try:
+            await query.edit_message_media(
+                InputMediaPhoto("https://envs.sh/Wdj.jpg", CHANNELS_TXT), 
+                reply_markup=InlineKeyboardMarkup([
+                    [Button('• Bᴀᴄᴋ •', callback_data='start', style=ButtonStyle.PRIMARY), 
+                     Button('• Hᴏᴍᴇ •', callback_data='start', style=ButtonStyle.PRIMARY)]
+                ])
+            )
+        except MessageNotModified:
+            pass
+            
     elif data in ["start", "home"]:
         inline_buttons = InlineKeyboardMarkup([
             [Button("• Aʙᴏᴜᴛ •", callback_data="about", style=ButtonStyle.PRIMARY), 
@@ -364,13 +372,15 @@ async def cb_handler(client: Bot, query: CallbackQuery):
         ])
         try: 
             await query.edit_message_media(InputMediaPhoto(START_PIC, START_MSG), reply_markup=inline_buttons)
+        except MessageNotModified:
+            pass
         except Exception as e: 
-            await query.edit_message_text(START_MSG, reply_markup=inline_buttons, parse_mode=ParseMode.HTML)
-
-def delete_after_delay(msg, delay):
-    async def inner():
-        await asyncio.sleep(delay)
-        try: await msg.delete()
-        except: pass
-    return inner()
+            try:
+                await query.edit_message_text(START_MSG, reply_markup=inline_buttons, parse_mode=ParseMode.HTML)
+            except MessageNotModified:
+                pass
                 
+    try:
+        await query.answer()
+    except:
+        pass
