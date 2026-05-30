@@ -1,4 +1,4 @@
-pyrofork==2.3.59
+kurigram==2.2.19
 TgCrypto 
 pyromod
 python-dotenv
