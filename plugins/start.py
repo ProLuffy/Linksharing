@@ -412,7 +412,7 @@ async def cb_handler(client: Bot, query: CallbackQuery):
             
     elif data in ["start", "home"]:
         inline_buttons = InlineKeyboardMarkup([
-            [Button("• Aʙᴏ •", callback_data="about", style=ButtonStyle.PRIMARY), 
+            [Button("• Aʙᴏ宇 •", callback_data="about", style=ButtonStyle.PRIMARY), 
              Button("• Cʜᴀɴɴᴇʟs •", callback_data="channels", style=ButtonStyle.PRIMARY)], 
             [Button("• Cʟᴏsᴇ •", callback_data="close", style=ButtonStyle.DANGER)]
         ])
@@ -430,4 +430,13 @@ async def cb_handler(client: Bot, query: CallbackQuery):
                     link_preview_options=LinkPreviewOptions(
                         is_disabled=False,
                         prefer_large_media=True,
-             
+                        show_above_text=True
+                    )
+                )
+            except MessageNotModified:
+                pass
+                
+    try:
+        await query.answer()
+    except:
+        pass
