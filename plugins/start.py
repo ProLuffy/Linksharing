@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+import random
 from datetime import datetime, timedelta
 from pyrogram import Client, filters
 from pyrogram.enums import ParseMode, ChatMemberStatus, ChatAction, ButtonStyle
@@ -18,10 +19,24 @@ from helper_func import *
 from plugins.fsub import check_fsub
 from plugins.delete import get_del_settings 
 
-# --- 🚀 TELEGRAPH IMAGES LINKS CONFIGURATION 🚀 ---
-START_IMAGE = "https://graph.org/file/28288c796d406736560ea-060db89598c15374d7.jpg"
-EXPIRE_IMAGE = "https://graph.org/file/1cf7a617fe6ee622247ae-5a7f52a1ea5d45a165.jpg"
-FSUB_IMAGE = "https://graph.org/file/28288c796d406736560ea-060db89598c15374d7.jpg"
+# --- 🔥 PICS LIST FIXED GLOBALLY 🔥 ---
+PICS = [
+    "https://graph.org/file/54e619f0a8b30b811b40a-d24015d420a73d58b7.jpg",
+    "https://graph.org/file/28288c796d406736560ea-060db89598c15374d7.jpg",
+    "https://graph.org/file/1cf7a617fe6ee622247ae-5a7f52a1ea5d45a165.jpg",
+    "https://graph.org/file/eaa1808d8439470720831-2a8b30ccafd53be7b7.jpg",
+    "https://graph.org/file/4c757a8123bd082fb9471-753363892892a757fc.jpg",
+    "https://graph.org/file/4998a91025db3cb1aa886-ee59385d3ee0f7b81d.jpg",
+    "https://graph.org/file/64207cddbbc7f852eacf4-ca49a22b76fc14509b.jpg",
+    "https://graph.org/file/d44808fd4690a9cb719a9-79ea0096d4eab73c6f.jpg",
+    "https://graph.org/file/3e66b1c270d7464fe589d-d11691b5f19d464173.jpg",
+    "https://graph.org/file/700561d25a6cea6db5610-85028eec834fb0397a.jpg",
+    "https://graph.org/file/136dcbc76d45bb6e4ac53-653df85ee41431ab1b.jpg",
+    "https://graph.org/file/8663149d295dd7ef3e668-7f15b191088665105e.jpg",
+    "https://graph.org/file/352e1f5c19de8369fbd97-711bdaf146fbd4cb01.jpg",
+    "https://graph.org/file/3901cb0babfd3cb3fdd32-7f2d672a8dd5a7c5ee.jpg",
+    "https://graph.org/file/79c50eb44d1a76eb47704-1cce2ed60b6a0152df.jpg"
+]
 
 # --- 🔥 KURIGRAM COLORED BUTTONS 🔥 ---
 class Button(PyroButton):
@@ -62,8 +77,9 @@ async def revoke_invite_dynamic(client, channel_id, link, is_request, delay):
 async def expire_link_msg(client: Client, chat_id: int, msg_id: int, delay: int, payload: str):
     await asyncio.sleep(delay)
     try:
+        # === 🔄 FIXED: Random choice array link implementation on expire triggers ===
         expired_text = (
-            f"<a href='{EXPIRE_IMAGE}'>&#8203;</a>"
+            f"<a href='{random.choice(PICS)}'>&#8203;</a>"
             "<blockquote><b>⚠️ Lɪɴᴋ Exᴘɪʀᴇᴅ 🗑</b>\n\n"
             "Tʜᴇ ᴘʀᴇᴠɪᴏᴜs ʟɪɴᴋ ʜᴀs ᴛɪᴍᴇᴅ ᴏᴜᴛ. Cʟɪᴄᴋ [♻️ Rᴇʟᴏᴀᴅ Lɪɴᴋ] ᴛᴏ ɢᴇɴᴇʀᴀᴛᴇ ᴀ ғʀᴇsʜ ᴀᴄᴄᴇss ʟɪɴᴋ.</blockquote>"
         )
@@ -160,8 +176,8 @@ async def start_command(client: Bot, message: Message):
             cname, subs, invite_link, exp_mode, exp_time = await process_link_generation(client, channel_id, payload, is_request)
             exp_text = f"\n<blockquote>⏳ <b>Nᴏᴛᴇ:</b> Tʜɪs ʟɪɴᴋ ᴇxᴘɪʀᴇs ɪɴ {exp_time} ᴍɪɴ. Cʟɪᴄᴋ 'Rᴇʟᴏᴀᴅ' ɪғ ɪᴛ ᴛɪᴍᴇs ᴏᴜᴛ.</blockquote>" if exp_mode else ""
             
-            # Invisible HTML token method for smooth image binding
-            caption = f"<a href='{START_IMAGE}'>&#8203;</a><b>◍ Hᴇʀᴇ ɪs ʏᴏᴜʀ ʟɪɴᴋ ғᴏʀ:</b> <code>{cname}</code>\n<b>◍ Cᴜʀʀᴇɴᴛ Sᴜʙs:</b> {subs}\n{exp_text}"
+            # === 🍿 FIXED: Target choice parameter maps to dynamic image setup ===
+            caption = f"<a href='{random.choice(PICS)}'>&#8203;</a><b>◍ Hᴇʀᴇ ɪs ʏᴏᴜʀ ʟɪɴᴋ ғᴏʀ:</b> <code>{cname}</code>\n<b>◍ Cᴜʀʀᴇɴᴛ Sᴜʙs:</b> {subs}\n{exp_text}"
             button_text = "• Rᴇǫᴜᴇsᴛ Jᴏɪɴ •" if is_request else "• Jᴏɪɴ Cʜᴀɴɴᴇʟ •"
             btn_row = [Button(button_text, url=invite_link, style=ButtonStyle.SUCCESS)]
             if exp_mode:
@@ -202,8 +218,8 @@ async def start_command(client: Bot, message: Message):
             [Button("• Cʟᴏsᴇ •", callback_data="close", style=ButtonStyle.DANGER)]
         ])
         
-        # === 💎 FIXED: Zero-width space formatting taaki text clean show ho aur banner perfect aaye ===
-        start_payload_text = f"<a href='{START_IMAGE}'>&#8203;</a>{START_MSG}"
+        # === ⚡ FIXED: Base entry command text routing with automated banner layout ===
+        start_payload_text = f"<a href='{random.choice(PICS)}'>&#8203;</a>{START_MSG}"
         await message.reply_text(
             text=start_payload_text,
             reply_markup=inline_buttons,
@@ -227,7 +243,7 @@ async def refresh_link_callback(client: Bot, query: CallbackQuery):
         
     cname, subs, invite_link, exp_mode, exp_time = await process_link_generation(client, channel_id, payload, is_request)
     exp_text = f"\n<blockquote>⏳ <b>Nᴏᴛᴇ:</b> Tʜɪs ʟɪɴᴋ ᴇxᴘɪʀᴇs ɪɴ {exp_time} ᴍɪɴ. Cʟɪᴄᴋ 'Rᴇʟᴏᴀᴅ' ɪғ ɪᴛ ᴛɪᴍᴇs ᴏᴜᴛ.</blockquote>" if exp_mode else ""
-    caption = f"<a href='{START_IMAGE}'>&#8203;</a><b>◍ Hᴇʀᴇ ɪs ʏᴏᴜʀ ʟɪɴᴋ ғᴏʀ:</b> <code>{cname}</code>\n<b>◍ Cᴜʀʀᴇɴᴛ Sᴜʙs:</b> {subs}\n{exp_text}"
+    caption = f"<a href='{random.choice(PICS)}'>&#8203;</a><b>◍ Hᴇʀᴇ ɪs ʏᴏᴜʀ ʟɪɴᴋ ғᴏʀ:</b> <code>{cname}</code>\n<b>◍ Cᴜʀʀᴇɴᴛ Sᴜʙs:</b> {subs}\n{exp_text}"
     
     button_text = "• Rᴇǫᴜᴇsᴛ Jᴏɪɴ •" if is_request else "• Jᴏɪɴ Cʜᴀɴɴᴇʟ •"
     btn_row = [Button(button_text, url=invite_link, style=ButtonStyle.SUCCESS)]
@@ -329,6 +345,7 @@ async def send_text(client: Bot, message: Message):
         await asyncio.sleep(5)
         await msg.delete()
 
+# --- 🔥 FIXED CALLBACK RENDERING PROCESS 🔥 ---
 @Bot.on_callback_query()
 async def cb_handler(client: Bot, query: CallbackQuery):
     data = query.data  
@@ -347,7 +364,8 @@ async def cb_handler(client: Bot, query: CallbackQuery):
             except MessageNotModified: pass
         else:
             try:
-                fsub_payload_text = f"<a href='{FSUB_IMAGE}'>&#8203;</a>{subscription_message}"
+                # === 🛡️ FIXED: FSub check failure displays random banner layout ===
+                fsub_payload_text = f"<a href='{random.choice(PICS)}'>&#8203;</a>{subscription_message}"
                 await query.message.edit_text(
                     text=fsub_payload_text, reply_markup=subscription_buttons, parse_mode=ParseMode.HTML,
                     link_preview_options=LinkPreviewOptions(is_disabled=False, prefer_large_media=True, show_above_text=True)
@@ -355,25 +373,40 @@ async def cb_handler(client: Bot, query: CallbackQuery):
             except MessageNotModified: pass
                 
     elif data == "about":
-        try: await query.edit_message_media(InputMediaPhoto("https://envs.sh/Wdj.jpg", ABOUT_TXT), reply_markup=InlineKeyboardMarkup([[Button('• Bᴀᴄᴋ •', callback_data='start'), Button('• Cʟᴏsᴇ •', callback_data='close')]]))
+        # === ℹ️ FIXED: edit_message_media completely replaced to preserve text layout engine ===
+        try:
+            about_payload_text = f"<a href='{random.choice(PICS)}'>&#8203;</a>{ABOUT_TXT}"
+            await query.message.edit_text(
+                text=about_payload_text,
+                reply_markup=InlineKeyboardMarkup([[Button('• Bᴀᴄᴋ •', callback_data='start'), Button('• Cʟᴏsᴇ •', callback_data='close')]]),
+                parse_mode=ParseMode.HTML,
+                link_preview_options=LinkPreviewOptions(is_disabled=False, prefer_large_media=True, show_above_text=True)
+            )
         except MessageNotModified: pass
             
     elif data == "channels":
-        try: await query.edit_message_media(InputMediaPhoto("https://envs.sh/Wdj.jpg", CHANNELS_TXT), reply_markup=InlineKeyboardMarkup([[Button('• Bᴀᴄᴋ •', callback_data='start'), Button('• Hᴏᴍᴇ •', callback_data='start')]]))
+        # === 📢 FIXED: Custom structural array maps cleanly for channels view too ===
+        try:
+            channels_payload_text = f"<a href='{random.choice(PICS)}'>&#8203;</a>{CHANNELS_TXT}"
+            await query.message.edit_text(
+                text=channels_payload_text,
+                reply_markup=InlineKeyboardMarkup([[Button('• Bᴀᴄᴋ •', callback_data='start'), Button('• Hᴏᴍᴇ •', callback_data='start')]]),
+                parse_mode=ParseMode.HTML,
+                link_preview_options=LinkPreviewOptions(is_disabled=False, prefer_large_media=True, show_above_text=True)
+            )
         except MessageNotModified: pass
             
     elif data in ["start", "home"]:
-        inline_buttons = InlineKeyboardMarkup([[Button("• Aʙᴏᴜᴛ •", callback_data="about"), Button("• Cʜᴀɴɴᴇ聯 •", callback_data="channels")], [Button("• Cʟᴏsᴇ •", callback_data="close")]])
-        try: await query.edit_message_media(InputMediaPhoto(START_IMAGE, START_MSG), reply_markup=inline_buttons)
+        inline_buttons = InlineKeyboardMarkup([[Button("• Aʙᴏᴜᴛ •", callback_data="about"), Button("• Cʜᴀɴɴᴇʟs •", callback_data="channels")], [Button("• Cʟᴏsᴇ •", callback_data="close")]])
+        try:
+            # Re-routed home transition natively through clean text block engine
+            home_payload_text = f"<a href='{random.choice(PICS)}'>&#8203;</a>{START_MSG}"
+            await query.message.edit_text(
+                text=home_payload_text, reply_markup=inline_buttons, parse_mode=ParseMode.HTML,
+                link_preview_options=LinkPreviewOptions(is_disabled=False, prefer_large_media=True, show_above_text=True)
+            )
         except MessageNotModified: pass
-        except Exception:
-            try:
-                home_payload_text = f"<a href='{START_IMAGE}'>&#8203;</a>{START_MSG}"
-                await query.edit_message_text(
-                    text=home_payload_text, reply_markup=inline_buttons, parse_mode=ParseMode.HTML,
-                    link_preview_options=LinkPreviewOptions(is_disabled=False, prefer_large_media=True, show_above_text=True)
-                )
-            except MessageNotModified: pass
+        except Exception: pass
+        
     try: await query.answer()
     except: pass
-        
