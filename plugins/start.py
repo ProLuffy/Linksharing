@@ -11,11 +11,17 @@ from pyrogram.errors import UserNotParticipant, FloodWait, MessageNotModified, R
 
 from bot import Bot
 from config import *
+# START_MSG config se aa raha hai par link preview hooks ke liye custom handling text templates me jodi gayi hai.
 from database.database import *
 from helper_func import *
 
 from plugins.fsub import check_fsub
 from plugins.delete import get_del_settings 
+
+# --- 🚀 TELEGRAPH IMAGES LINKS CONFIGURATION 🚀 ---
+START_IMAGE = "https://graph.org/file/28288c796d406736560ea-060db89598c15374d7.jpg"
+EXPIRE_IMAGE = "https://graph.org/file/1cf7a617fe6ee622247ae-5a7f52a1ea5d45a165.jpg"
+FSUB_IMAGE = "https://graph.org/file/28288c796d406736560ea-060db89598c15374d7.jpg"
 
 # --- 🔥 KURIGRAM COLORED BUTTONS (Works natively with Kurigram's Pyrogram hook) 🔥 ---
 class Button(PyroButton):
@@ -34,14 +40,12 @@ class Button(PyroButton):
             else:
                 style = ButtonStyle.PRIMARY
 
-        # Yahan style pass hoga kyunki Kurigram isey background me accept kar lega
         super().__init__(text, callback_data=callback_data, url=url, web_app=web_app,
                          login_url=login_url, user_id=user_id, switch_inline_query=switch_inline_query,
                          switch_inline_query_current_chat=switch_inline_query_current_chat,
                          callback_game=callback_game, requires_password=requires_password,
                          pay=pay, copy_text=copy_text, icon_custom_emoji_id=icon_custom_emoji_id,
                          style=style)
-
 
 
 user_banned_until = {}
@@ -59,7 +63,9 @@ async def revoke_invite_dynamic(client, channel_id, link, is_request, delay):
 async def expire_link_msg(client: Client, chat_id: int, msg_id: int, delay: int, payload: str):
     await asyncio.sleep(delay)
     try:
+        # === 🔄 CHANGED: Expired text par EXPIRE_IMAGE link lagaya aur large preview top set kiya ===
         expired_text = (
+            f"[🗑️]({EXPIRE_IMAGE})"
             "<blockquote><b>⚠️ Lɪɴᴋ Exᴘɪʀᴇᴅ 🗑</b>\n\n"
             "Tʜᴇ ᴘʀᴇᴠɪᴏᴜs ʟɪɴᴋ ʜᴀs ᴛɪᴍᴇᴅ ᴏᴜᴛ. Cʟɪᴄᴋ [♻️ Rᴇʟᴏᴀᴅ Lɪɴᴋ] ᴛᴏ ɢᴇɴᴇʀᴀᴛᴇ ᴀ ғʀᴇsʜ ᴀᴄᴄᴇss ʟɪɴᴋ.</blockquote>"
         )
@@ -70,12 +76,17 @@ async def expire_link_msg(client: Client, chat_id: int, msg_id: int, delay: int,
             ]
         ])
         
-        await client.edit_message_caption(
+        await client.edit_message_text(
             chat_id=chat_id,
             message_id=msg_id,
-            caption=expired_text,
+            text=expired_text,
             reply_markup=expired_buttons,
-            parse_mode=ParseMode.HTML
+            parse_mode=ParseMode.HTML,
+            link_preview_options={
+                "is_disabled": False,
+                "prefer_large_media": True,
+                "show_above_text": True
+            }
         )
     except Exception as e:
         print(f"Error in expire_link_msg: {e}")
@@ -141,7 +152,7 @@ async def start_command(client: Bot, message: Message):
             original_link = await get_original_link(channel_id)
             if original_link:
                 return await message.reply_text(
-                    "<blockquote><b>✅ Sᴜᴄᴄᴇssғᴜʟ!</b>\nHᴇʀᴇ ɪs ʏᴏᴜʀ ᴀᴄᴄᴇss ʟɪɴᴋ.</blockquote>", 
+                    "<blockquote><b>✅ Sᴜᴄᴄᴇssғᴜ Luk!</b>\nHᴇʀᴇ ɪs ʏᴏᴜʀ ᴀᴄᴄᴇss ʟɪɴᴋ.</blockquote>", 
                     reply_markup=InlineKeyboardMarkup([[Button("• Pʀᴏᴄᴇᴇᴅ ᴛᴏ Lɪɴᴋ •", url=original_link, style=ButtonStyle.SUCCESS)]]), 
                     parse_mode=ParseMode.HTML
                 )
@@ -151,7 +162,9 @@ async def start_command(client: Bot, message: Message):
             cname, subs, invite_link, exp_mode, exp_time = await process_link_generation(client, channel_id, payload, is_request)
             
             exp_text = f"\n<blockquote>⏳ <b>Nᴏᴛᴇ:</b> Tʜɪs ʟɪɴᴋ ᴇxᴘɪʀᴇs ɪɴ {exp_time} ᴍɪɴ. Cʟɪᴄᴋ 'Rᴇʟᴏᴀᴅ' ɪғ ɪᴛ ᴛɪᴍᴇs ᴏᴜᴛ.</blockquote>" if exp_mode else ""
-            caption = f"<b>◍ Hᴇʀᴇ ɪs ʏᴏᴜʀ ʟɪɴᴋ ғᴏʀ:</b> <code>{cname}</code>\n<b>◍ Cᴜʀʀᴇɴᴛ Sᴜʙs:</b> {subs}\n{exp_text}"
+            
+            # === 🍿 CHANGED: Generated link page par reply_text convert karke START_IMAGE preview lagaya ===
+            caption = f"[🍿]({START_IMAGE})<b>◍ Hᴇʀᴇ ɪs ʏᴏᴜʀ ʟɪɴᴋ ғᴏʀ:</b> <code>{cname}</code>\n<b>◍ Cᴜʀʀᴇɴᴛ Sᴜʙs:</b> {subs}\n{exp_text}"
             
             button_text = "• Rᴇǫᴜᴇsᴛ Jᴏɪɴ •" if is_request else "• Jᴏɪɴ Cʜᴀɴɴᴇʟ •"
             
@@ -163,7 +176,17 @@ async def start_command(client: Bot, message: Message):
 
             await asyncio.sleep(0.5)
             await wait_msg.delete()
-            main_msg = await message.reply_photo(photo=START_PIC, caption=caption, reply_markup=buttons, parse_mode=ParseMode.HTML)
+            
+            main_msg = await message.reply_text(
+                text=caption,
+                reply_markup=buttons,
+                parse_mode=ParseMode.HTML,
+                link_preview_options={
+                    "is_disabled": False,
+                    "prefer_large_media": True,
+                    "show_above_text": True
+                }
+            )
 
             if exp_mode:
                 task = asyncio.create_task(expire_link_msg(client, message.chat.id, main_msg.id, exp_time * 60, payload))
@@ -185,7 +208,19 @@ async def start_command(client: Bot, message: Message):
              Button("• Cʜᴀɴɴᴇʟs •", callback_data="channels", style=ButtonStyle.PRIMARY)], 
             [Button("• Cʟᴏsᴇ •", callback_data="close", style=ButtonStyle.DANGER)]
         ])
-        await message.reply_photo(photo=START_PIC, caption=START_MSG, reply_markup=inline_buttons, parse_mode=ParseMode.HTML)
+        
+        # === ⚡ CHANGED: Normal Start Command par reply_text me START_IMAGE inject kiya banner ke saath ===
+        start_payload_text = f"[⚡]({START_IMAGE}){START_MSG}"
+        await message.reply_text(
+            text=start_payload_text,
+            reply_markup=inline_buttons,
+            parse_mode=ParseMode.HTML,
+            link_preview_options={
+                "is_disabled": False,
+                "prefer_large_media": True,
+                "show_above_text": True
+            }
+        )
 
 @Bot.on_callback_query(filters.regex(r"^refresh_"))
 async def refresh_link_callback(client: Bot, query: CallbackQuery):
@@ -201,7 +236,9 @@ async def refresh_link_callback(client: Bot, query: CallbackQuery):
     cname, subs, invite_link, exp_mode, exp_time = await process_link_generation(client, channel_id, payload, is_request)
 
     exp_text = f"\n<blockquote>⏳ <b>Nᴏᴛᴇ:</b> Tʜɪs ʟɪɴᴋ ᴇxᴘɪʀᴇs ɪɴ {exp_time} ᴍɪɴ. Cʟɪᴄᴋ 'Rᴇʟᴏᴀᴅ' ɪғ ɪᴛ ᴛɪᴍᴇs ᴏᴜᴛ.</blockquote>" if exp_mode else ""
-    caption = f"<b>◍ Hᴇʀᴇ ɪs ʏᴏᴜʀ ʟɪɴᴋ ғᴏʀ:</b> <code>{cname}</code>\n<b>◍ Cᴜʀʀᴇɴᴛ Sᴜʙs:</b> {subs}\n{exp_text}"
+    
+    # === 🔄 CHANGED: Reload text template par START_IMAGE fresh layout bind kiya ===
+    caption = f"[🍿]({START_IMAGE})<b>◍ Hᴇʀᴇ ɪs ʏᴏᴜʀ ʟɪɴᴋ ғᴏʀ:</b> <code>{cname}</code>\n<b>◍ Cᴜʀʀᴇɴᴛ Sᴜʙs:</b> {subs}\n{exp_text}"
     
     button_text = "• Rᴇǫᴜᴇsᴛ Jᴏɪɴ •" if is_request else "• Jᴏɪɴ Cʜᴀɴɴᴇʟ •"
     btn_row = [Button(button_text, url=invite_link, style=ButtonStyle.SUCCESS)]
@@ -214,7 +251,16 @@ async def refresh_link_callback(client: Bot, query: CallbackQuery):
         active_timers[query.message.id].cancel()
         
     try:
-        await query.message.edit_caption(caption=caption, reply_markup=buttons, parse_mode=ParseMode.HTML)
+        await query.message.edit_text(
+            text=caption,
+            reply_markup=buttons,
+            parse_mode=ParseMode.HTML,
+            link_preview_options={
+                "is_disabled": False,
+                "prefer_large_media": True,
+                "show_above_text": True
+            }
+        )
     except MessageNotModified:
         pass
         
@@ -332,7 +378,18 @@ async def cb_handler(client: Bot, query: CallbackQuery):
                 pass
         else:
             try:
-                await query.message.edit_text(subscription_message, reply_markup=subscription_buttons, parse_mode=ParseMode.HTML)
+                # === 🛡️ CHANGED: FSub error subscription message text logic par FSUB_IMAGE inject kiya banner flow ke liye ===
+                fsub_payload_text = f"[🛡️]({FSUB_IMAGE}){subscription_message}"
+                await query.message.edit_text(
+                    text=fsub_payload_text,
+                    reply_markup=subscription_buttons,
+                    parse_mode=ParseMode.HTML,
+                    link_preview_options={
+                        "is_disabled": False,
+                        "prefer_large_media": True,
+                        "show_above_text": True
+                    }
+                )
             except MessageNotModified:
                 pass
                 
@@ -367,12 +424,24 @@ async def cb_handler(client: Bot, query: CallbackQuery):
             [Button("• Cʟᴏsᴇ •", callback_data="close", style=ButtonStyle.DANGER)]
         ])
         try: 
-            await query.edit_message_media(InputMediaPhoto(START_PIC, START_MSG), reply_markup=inline_buttons)
+            # Fallback edit structure setup
+            await query.edit_message_media(InputMediaPhoto(START_IMAGE, START_MSG), reply_markup=inline_buttons)
         except MessageNotModified:
             pass
         except Exception as e: 
             try:
-                await query.edit_message_text(START_MSG, reply_markup=inline_buttons, parse_mode=ParseMode.HTML)
+                # === ⚡ CHANGED: Home path text query rendering me START_IMAGE bind kiya link settings ke sath ===
+                home_payload_text = f"[⚡]({START_IMAGE}){START_MSG}"
+                await query.edit_message_text(
+                    text=home_payload_text, 
+                    reply_markup=inline_buttons, 
+                    parse_mode=ParseMode.HTML,
+                    link_preview_options={
+                        "is_disabled": False,
+                        "prefer_large_media": True,
+                        "show_above_text": True
+                    }
+                )
             except MessageNotModified:
                 pass
                 
