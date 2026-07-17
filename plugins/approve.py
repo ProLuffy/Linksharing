@@ -7,7 +7,8 @@ from pyrogram.types import Message, User, ChatJoinRequest, ChatMemberUpdated, In
 from pyrogram.enums import ChatMemberStatus, ParseMode, ButtonStyle
 from pyrogram.types import InlineKeyboardButton as PyroButton
 
-from database.database import set_approval_off, is_approval_off, database
+# Yahan encode import karna zaroori tha
+from database.database import set_approval_off, is_approval_off, database, encode
 from helper_func import is_owner_or_admin
 from bot import Bot
 
@@ -40,7 +41,7 @@ AUTO_APPROVE_ENABLED = True
 # Naya Collection: Pending aur joined users ka access record karne ke liye
 req_db = database['pending_requests']
 
-# --- 1. LEAVE KARNE PAR ACCESS HATANE KA LOGIC ---
+# --- 1. LEAVE KARNE PAR ACCESS HATANE AUR FAREWELL KA LOGIC ---
 @Bot.on_chat_member_updated()
 async def handle_Chatmembers(client: Bot, update: ChatMemberUpdated):
     chat_id = update.chat.id
@@ -53,11 +54,43 @@ async def handle_Chatmembers(client: Bot, update: ChatMemberUpdated):
     # Agar user leave karta hai ya ban hota hai
     if new_member.status in [ChatMemberStatus.LEFT, ChatMemberStatus.BANNED]:
         user_id = new_member.user.id
-        # Database se uska access hamesha ke liye delete kar do
+        
+        # 1. Database se uska access hamesha ke liye delete kar do
         await req_db.update_one(
             {"user_id": user_id},
             {"$pull": {"channels": chat_id}}
         )
+        
+        # 2. Farewell Message bhejte hain with Rejoin Button
+        try:
+            # Channel ID ko encode karke fresh deep link payload banaya
+            base64_request = await encode(str(chat_id))
+            me = await client.get_me()
+            rejoin_link = f"https://t.me/{me.username}?start=req_{base64_request}"
+            
+            # Anime style Blockquote UI
+            caption = (
+                f"<blockquote expandable><b>😢 Fᴀʀᴇᴡᴇʟʟ {new_member.user.first_name}!</b>\n\n"
+                f"Yᴏᴜ ᴊᴜsᴛ ʟᴇғᴛ <b>{update.chat.title}</b>.\n"
+                f"Iғ ʏᴏᴜ ʟᴇғᴛ ʙʏ ᴍɪsᴛᴀᴋᴇ ᴏʀ ᴡᴀɴᴛ ᴛᴏ ʀᴇᴊᴏɪɴ ʟᴀᴛᴇʀ, ʏᴏᴜ ᴄᴀɴ ɢᴇɴᴇʀᴀᴛᴇ ᴀ ғʀᴇsʜ ᴀᴄᴄᴇss ʟɪɴᴋ ʙʏ ᴄʟɪᴄᴋɪɴɢ ᴛʜᴇ ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ.</blockquote>"
+            )
+            
+            # Kurigram Colored Buttons
+            buttons = [
+                [Button("♻️ Gᴇɴᴇʀᴀᴛᴇ Lɪɴᴋ Aɢᴀɪɴ", url=rejoin_link, style=ButtonStyle.SUCCESS)],
+                [Button("Cʟᴏsᴇ ✖️", callback_data="close", style=ButtonStyle.DANGER)]
+            ]
+            
+            await client.send_message(
+                chat_id=user_id,
+                text=caption,
+                reply_markup=InlineKeyboardMarkup(buttons),
+                parse_mode=ParseMode.HTML
+            )
+        except Exception as e:
+            # Print for debug just in case user blocked bot
+            print(f"Failed to send farewell message: {e}")
+            pass
 
 # --- 2. JOIN REQUEST AANE PAR ACCESS DENE KA LOGIC ---
 @Bot.on_chat_join_request(filters.group | filters.channel)
@@ -154,53 +187,3 @@ async def approve_on_command(client: Bot, message: Message):
         await message.reply_text(f"<blockquote><b>✅ Aᴜᴛᴏ-ᴀᴘᴘʀᴏᴠᴀʟ ɪs ɴᴏᴡ ON ғᴏʀ ᴄʜᴀɴɴᴇʟ:</b>\n<code>{channel_id}</code></blockquote>", parse_mode=ParseMode.HTML)
     else:
         await message.reply_text(f"<blockquote><b>❌ Fᴀɪʟᴇᴅ ᴛᴏ sᴇᴛ ᴀᴜᴛᴏ-ᴀᴘᴘʀᴏᴠᴀʟ ON.</b></blockquote>", parse_mode=ParseMode.HTML)
-        
-# --- 1. LEAVE KARNE PAR ACCESS HATANE AUR FAREWELL KA LOGIC ---
-@Bot.on_chat_member_updated()
-async def handle_Chatmembers(client: Bot, update: ChatMemberUpdated):
-    chat_id = update.chat.id
-    
-    # Agar chat member ka status update hota hai
-    new_member = update.new_chat_member
-    if not new_member:
-        return
-        
-    # Agar user leave karta hai ya ban hota hai
-    if new_member.status in [ChatMemberStatus.LEFT, ChatMemberStatus.BANNED]:
-        user_id = new_member.user.id
-        
-        # 1. Database se uska access hamesha ke liye delete kar do
-        await req_db.update_one(
-            {"user_id": user_id},
-            {"$pull": {"channels": chat_id}}
-        )
-        
-        # 2. Farewell Message bhejte hain with Rejoin Button
-        try:
-            # Channel ID ko encode karke fresh deep link payload banaya
-            base64_request = await encode(str(chat_id))
-            me = await client.get_me()
-            rejoin_link = f"https://t.me/{me.username}?start=req_{base64_request}"
-            
-            # Anime style Blockquote UI
-            caption = (
-                f"<blockquote expandable><b>😢 Fᴀʀᴇᴡᴇʟʟ {new_member.user.first_name}!</b>\n\n"
-                f"Yᴏᴜ ᴊᴜsᴛ ʟᴇғᴛ <b>{update.chat.title}</b>.\n"
-                f"Iғ ʏᴏᴜ ʟᴇғᴛ ʙʏ ᴍɪsᴛᴀᴋᴇ ᴏʀ ᴡᴀɴᴛ ᴛᴏ ʀᴇᴊᴏɪɴ ʟᴀᴛᴇʀ, ʏᴏᴜ ᴄᴀɴ ɢᴇɴᴇʀᴀᴛᴇ ᴀ ғʀᴇsʜ ᴀᴄᴄᴇss ʟɪɴᴋ ʙʏ ᴄʟɪᴄᴋɪɴɢ ᴛʜᴇ ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ.</blockquote>"
-            )
-            
-            # Kurigram Colored Buttons
-            buttons = [
-                [Button("♻️ Gᴇɴᴇʀᴀᴛᴇ Lɪɴᴋ Aɢᴀɪɴ", url=rejoin_link, style=ButtonStyle.SUCCESS)],
-                [Button("Cʟᴏsᴇ ✖️", callback_data="close", style=ButtonStyle.DANGER)]
-            ]
-            
-            await client.send_message(
-                chat_id=user_id,
-                text=caption,
-                reply_markup=InlineKeyboardMarkup(buttons),
-                parse_mode=ParseMode.HTML
-            )
-        except Exception:
-            # Agar user ne bot block kar rakha hoga toh message drop ho jayega quietly
-            pass
