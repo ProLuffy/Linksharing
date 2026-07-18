@@ -42,6 +42,7 @@ req_db = database['pending_requests']
 
 USERBOT = None
 MAIN_BOT = None
+waiting_for_session = {}  # 🛠️ NAYA: Memory State for Session String
 
 async def get_session():
     doc = await userbot_db.find_one({"_id": "session"})
@@ -147,7 +148,7 @@ async def userbot_panel(client: Bot, message: Message):
     await message.reply(text, reply_markup=InlineKeyboardMarkup(buttons), parse_mode=ParseMode.HTML)
 
 
-# 🔥 FIXED: group=-1 diya hai taki start.py isko block na kar paye! 
+# 🔥 INLINE CALLBACKS
 @Bot.on_callback_query(filters.regex(r"^ub_"), group=-1)
 async def ub_callbacks(client: Bot, query: CallbackQuery):
     # Security Check
@@ -160,30 +161,13 @@ async def ub_callbacks(client: Bot, query: CallbackQuery):
     
     if data == "ub_add":
         await query.message.delete()
-        try:
-            ask_msg = await query.message.chat.ask("<blockquote><b>🔑 Sᴇɴᴅ ʏᴏᴜʀ Pʏʀᴏɢʀᴀᴍ V2 Sᴇssɪᴏɴ Sᴛʀɪɴɢ:</b>\n(Tɪᴍᴇᴏᴜᴛ ɪɴ 60s)</blockquote>", timeout=60, parse_mode=ParseMode.HTML)
-            session_str = ask_msg.text
-            if not session_str: return
-            
-            temp_msg = await ask_msg.reply("<blockquote><i>🔄 Cʜᴇᴄᴋɪɴɢ sᴇssɪᴏɴ...</i></blockquote>", parse_mode=ParseMode.HTML)
-            try:
-                temp_ub = Client("TempUB", session_string=session_str, in_memory=True)
-                await temp_ub.start()
-                me = await temp_ub.get_me()
-                await temp_ub.stop()
-                
-                await save_session(session_str)
-                
-                if USERBOT:
-                    try: await USERBOT.stop()
-                    except: pass
-                await start_ub()
-                
-                await temp_msg.edit(f"<blockquote><b>✅ Usᴇʀʙᴏᴛ Aᴅᴅᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>\nLᴏɢɢᴇᴅ ɪɴ ᴀs: {me.first_name}\n\n<i>Lᴇᴀᴠᴇ ᴛʀᴀᴄᴋᴇʀ ɪs ɴᴏᴡ ᴀᴄᴛɪᴠᴇ.</i></blockquote>", parse_mode=ParseMode.HTML)
-            except Exception as e:
-                await temp_msg.edit(f"<blockquote><b>❌ Iɴᴠᴀʟɪᴅ Sᴇssɪᴏɴ!</b>\nEʀʀᴏʀ: {e}</blockquote>", parse_mode=ParseMode.HTML)
-        except Exception:
-            await client.send_message(query.message.chat.id, "<blockquote><b>⏱ Tɪᴍᴇᴏᴜᴛ ᴏʀ Cᴀɴᴄᴇʟʟᴇᴅ.</b></blockquote>", parse_mode=ParseMode.HTML)
+        waiting_for_session[user_id] = True
+        await client.send_message(
+            chat_id=user_id,
+            text="<blockquote><b>🔑 Sᴇɴᴅ ʏᴏᴜʀ Pʏʀᴏɢʀᴀᴍ V2 Sᴇssɪᴏɴ Sᴛʀɪɴɢ:</b>\n(Sᴇɴᴅ 'cancel' ᴛᴏ ᴀʙᴏʀᴛ)</blockquote>",
+            parse_mode=ParseMode.HTML
+        )
+        await query.answer()
             
     elif data == "ub_rem":
         if USERBOT:
@@ -199,3 +183,36 @@ async def ub_callbacks(client: Bot, query: CallbackQuery):
             await query.answer(f"✅ Userbot is Active & Listening!\nUser: {me.first_name}", show_alert=True)
         else:
             await query.answer("❌ Userbot is Offline or Not Added!", show_alert=True)
+
+
+# 🛠️ NAYA: SESSION LISTENER HANDLER
+@Bot.on_message(filters.private & filters.text, group=-2)
+async def session_receiver(client: Bot, message: Message):
+    user_id = message.from_user.id
+    if waiting_for_session.get(user_id):
+        session_str = message.text
+        del waiting_for_session[user_id]
+        
+        if session_str.lower() == "cancel":
+            return await message.reply("<blockquote><b>❌ Pʀᴏᴄᴇss Cᴀɴᴄᴇʟʟᴇᴅ.</b></blockquote>", parse_mode=ParseMode.HTML)
+            
+        temp_msg = await message.reply("<blockquote><i>🔄 Cʜᴇᴄᴋɪɴɢ sᴇssɪᴏɴ...</i></blockquote>", parse_mode=ParseMode.HTML)
+        try:
+            temp_ub = Client("TempUB", session_string=session_str, in_memory=True)
+            await temp_ub.start()
+            me = await temp_ub.get_me()
+            await temp_ub.stop()
+            
+            await save_session(session_str)
+            
+            global USERBOT
+            if USERBOT:
+                try: await USERBOT.stop()
+                except: pass
+            await start_ub()
+            
+            await temp_msg.edit(f"<blockquote><b>✅ Usᴇʀʙᴏᴛ Aᴅᴅᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>\nLᴏɢɢᴇᴅ ɪɴ ᴀs: <b>{me.first_name}</b>\n\n<i>Lᴇᴀᴠᴇ ᴛʀᴀᴄᴋᴇʀ ɪs ɴᴏᴡ ᴀᴄᴛɪᴠᴇ.</i></blockquote>", parse_mode=ParseMode.HTML)
+        except Exception as e:
+            await temp_msg.edit(f"<blockquote><b>❌ Iɴᴠᴀʟɪᴅ Sᴇssɪᴏɴ!</b>\nEʀʀᴏʀ: <code>{e}</code></blockquote>", parse_mode=ParseMode.HTML)
+            
+        message.stop_propagation()
