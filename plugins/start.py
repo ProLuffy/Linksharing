@@ -140,13 +140,20 @@ async def process_link_generation(client, channel_id, payload, is_request):
 
 @Bot.on_message(filters.command('start') & filters.private)
 async def start_command(client: Bot, message: Message):
-    if not await check_fsub(client, message):
+    # ADDED: Anti-Crash Block handler for check_fsub
+    try:
+        if not await check_fsub(client, message):
+            return
+    except UserIsBlocked:
         return
         
     user_id = message.from_user.id
     if user_id in user_banned_until:
         if datetime.now() < user_banned_until[user_id]:
-            return await message.reply_text("<blockquote><b>❌ Sᴘᴀᴍ Pʀᴏᴛᴇᴄᴛɪᴏɴ Aᴄᴛɪᴠᴇ</b>\nYᴏᴜ ᴀʀᴇ ᴛᴇᴍᴘᴏʀᴀʀɪʟʏ ʙᴀɴɴᴇᴅ. Tʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ.</blockquote>", parse_mode=ParseMode.HTML)
+            try:
+                return await message.reply_text("<blockquote><b>❌ Sᴘᴀᴍ Pʀᴏᴛᴇᴄᴛɪᴏɴ Aᴄᴛɪᴠᴇ</b>\nYᴏᴜ ᴀʀᴇ ᴛᴇᴍᴘᴏʀᴀʀɪʟʏ ʙᴀɴɴᴇᴅ. Tʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ.</blockquote>", parse_mode=ParseMode.HTML)
+            except UserIsBlocked:
+                return
             
     await add_user(user_id)
     text = message.text
@@ -203,14 +210,20 @@ async def start_command(client: Bot, message: Message):
                 active_timers[main_msg.id] = task
                 asyncio.create_task(revoke_invite_dynamic(client, channel_id, invite_link, is_request, exp_time * 60))
 
+        except UserIsBlocked:
+            return
         except Exception as e:
             is_user_admin = False
             try: is_user_admin = message.from_user.id == OWNER_ID or await is_admin(message.from_user.id)
             except: pass
-            if is_user_admin:
-                await message.reply_text(f"<blockquote><b>⚠️ ADMIN DEBUG ERROR:</b>\n<code>{e}</code></blockquote>", parse_mode=ParseMode.HTML)
-            else:
-                await message.reply_text("<blockquote><b>❌ Eʀʀᴏʀ</b>\nIɴᴠᴀʟɪᴅ ᴏʀ ᴇxᴘɪʀᴇᴅ ɪɴᴠɪᴛᴇ ʟɪɴᴋ.</blockquote>", parse_mode=ParseMode.HTML)
+            
+            try:
+                if is_user_admin:
+                    await message.reply_text(f"<blockquote><b>⚠️ ADMIN DEBUG ERROR:</b>\n<code>{e}</code></blockquote>", parse_mode=ParseMode.HTML)
+                else:
+                    await message.reply_text("<blockquote><b>❌ Eʀʀᴏʀ</b>\nIɴᴠᴀʟɪᴅ ᴏʀ ᴇxᴘɪʀᴇᴅ ɪɴᴠɪᴛᴇ ʟɪɴᴋ.</blockquote>", parse_mode=ParseMode.HTML)
+            except UserIsBlocked:
+                pass
     else:
         inline_buttons = InlineKeyboardMarkup([
             [Button("• Aʙᴏᴜᴛ •", callback_data="about", style=ButtonStyle.PRIMARY), 
@@ -220,16 +233,19 @@ async def start_command(client: Bot, message: Message):
         
         # === ⚡ FIXED: Base entry command text routing with automated banner layout ===
         start_payload_text = f"<a href='{random.choice(PICS)}'>&#8203;</a>{START_MSG}"
-        await message.reply_text(
-            text=start_payload_text,
-            reply_markup=inline_buttons,
-            parse_mode=ParseMode.HTML,
-            link_preview_options=LinkPreviewOptions(
-                is_disabled=False,
-                prefer_large_media=True,
-                show_above_text=True
+        try:
+            await message.reply_text(
+                text=start_payload_text,
+                reply_markup=inline_buttons,
+                parse_mode=ParseMode.HTML,
+                link_preview_options=LinkPreviewOptions(
+                    is_disabled=False,
+                    prefer_large_media=True,
+                    show_above_text=True
+                )
             )
-        )
+        except UserIsBlocked:
+            pass
 
 @Bot.on_callback_query(filters.regex(r"^refresh_"))
 async def refresh_link_callback(client: Bot, query: CallbackQuery):
