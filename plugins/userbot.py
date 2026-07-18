@@ -7,8 +7,9 @@ from pyrogram.handlers import ChatMemberUpdatedHandler
 from pyrogram.types import InlineKeyboardButton as PyroButton
 from pyrogram.errors import MessageNotModified
 
-from database.database import database, encode
-from helper_func import is_owner_or_admin
+# 🛠️ FIXED: encode ab helper_func se aayega
+from database.database import database
+from helper_func import is_owner_or_admin, encode
 from bot import Bot
 
 # --- NATIVE KURIGRAM COLORED BUTTONS ---
@@ -68,7 +69,7 @@ async def on_user_leave(client: Client, update: ChatMemberUpdated):
             me = await client.get_chat_member(chat_id, "me")
             privs = me.privileges
             if not (privs and privs.can_post_messages and privs.can_invite_users and privs.can_delete_messages):
-                return # Agar Userbot ke pas full admin rights nahi hain, toh skip kar do
+                return 
         except Exception:
             return
             
@@ -185,5 +186,4 @@ async def ub_callbacks(client: Bot, query):
             me = await USERBOT.get_me()
             await query.answer(f"✅ Userbot is Active & Listening!\nUser: {me.first_name}", show_alert=True)
         else:
-            await query.answer("❌ Userbot is Not Added!", show_alert=True)
-          
+            await query.answer("❌ Userbot is Offline or Not Added!", show_alert=True)
