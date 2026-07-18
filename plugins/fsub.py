@@ -1,9 +1,9 @@
-# +++ Modified By obito [telegram username: @i_killed_my_clan] +++ 
+# +++ Modified By Yato [telegram username: @i_killed_my_clan & @ProYato] +++ 
 import asyncio
 from pyrogram import filters, Client
-from pyrogram.types import Message, InlineKeyboardMarkup, CallbackQuery
+from pyrogram.types import Message, InlineKeyboardMarkup, CallbackQuery, LinkPreviewOptions
 from pyrogram.enums import ChatAction, ChatMemberStatus, ParseMode, ButtonStyle
-from pyrogram.errors import UserNotParticipant, MessageNotModified
+from pyrogram.errors import UserNotParticipant, MessageNotModified, UserIsBlocked
 from pyrogram.types import InlineKeyboardButton as PyroButton
 
 from bot import Bot
@@ -45,7 +45,7 @@ async def get_request_forcesub():
 async def set_request_forcesub(enabled: bool):
     await fsub_settings_col.update_one({"_id": "req_fsub_mode"}, {"$set": {"enabled": enabled}}, upsert=True)
 
-# --- BULLETPROOF FSUB CHECKER ---
+# --- BULLETPROOF STRICT FSUB CHECKER ---
 async def check_fsub(client: Bot, message: Message):
     user_id = message.from_user.id
     
@@ -69,18 +69,18 @@ async def check_fsub(client: Bot, message: Message):
                 if channel_id in pending_channels:
                     await req_db.update_one({"user_id": user_id}, {"$pull": {"channels": channel_id}})
                 continue
-            elif member.status in [ChatMemberStatus.BANNED, ChatMemberStatus.RESTRICTED, ChatMemberStatus.LEFT]:
+            else:
+                # Agar banned, restricted, ya LEFT hai - Pakdo usko!
                 if channel_id in pending_channels:
                     await req_db.update_one({"user_id": user_id}, {"$pull": {"channels": channel_id}})
                 not_joined_channels.append(channel_id)
         except UserNotParticipant:
+            # Agar chhod ke bhag gaya hai ya kabhi join nahi kiya - Pakdo usko!
             if channel_id in pending_channels:
-                continue 
-            else:
-                not_joined_channels.append(channel_id) 
+                await req_db.update_one({"user_id": user_id}, {"$pull": {"channels": channel_id}})
+            not_joined_channels.append(channel_id) 
         except Exception as e:
-            if channel_id not in pending_channels:
-                not_joined_channels.append(channel_id)
+            not_joined_channels.append(channel_id)
 
     if not_joined_channels:
         buttons = []
@@ -91,9 +91,7 @@ async def check_fsub(client: Bot, message: Message):
                     invite = await client.create_chat_invite_link(chat_id=ch_id, creates_join_request=True)
                     link = invite.invite_link
                 else:
-                    link = chat.invite_link
-                    if not link:
-                        link = await client.export_chat_invite_link(ch_id)
+                    link = chat.invite_link or await client.export_chat_invite_link(ch_id)
                         
                 buttons.append([Button(f"• Jᴏɪɴ {chat.title} •", url=link, style=ButtonStyle.SUCCESS)])
             except:
@@ -107,24 +105,61 @@ async def check_fsub(client: Bot, message: Message):
             pass
 
         reply_markup = InlineKeyboardMarkup(buttons)
-        await message.reply_photo(
-            photo="https://telegra.ph/file/f3d3aff9ec422158feb05-d2180e3665e0ac4d32.jpg", 
-            caption=(
-                f"<b>⚠️ Hᴇʟʟᴏ {message.from_user.mention},</b>\n\n"
-                f"<blockquote expandable><b>ʏᴏᴜ ᴍᴜsᴛ ᴊᴏɪɴ ᴏᴜʀ ᴜᴘᴅᴀᴛᴇs ᴄʜᴀɴɴᴇʟ(s) ᴛᴏ ᴜsᴇ ᴛʜɪs ʙᴏᴛ!</b> "
-                f"ᴘʟᴇᴀsᴇ ᴊᴏɪɴ ғʀᴏᴍ ᴛʜᴇ ʟɪɴᴋ ʙᴇʟᴏᴡ ᴀɴᴅ ᴛʜᴇɴ ᴄʟɪᴄᴋ ᴏɴ ᴛʀʏ ᴀɢᴀɪɴ.</blockquote>"
-            ),
-            reply_markup=reply_markup,
-            parse_mode=ParseMode.HTML
-        )
+        
+        try:
+            await message.reply_photo(
+                photo="https://telegra.ph/file/f3d3aff9ec422158feb05-d2180e3665e0ac4d32.jpg", 
+                caption=(
+                    f"<b>⚠️ Hᴇʟʟᴏ {message.from_user.mention},</b>\n\n"
+                    f"<blockquote expandable><b>ʏᴏᴜ ᴍᴜsᴛ ᴊᴏɪɴ ᴏᴜʀ ᴜᴘᴅᴀᴛᴇs ᴄʜᴀɴɴᴇʟ(s) ᴛᴏ ᴜsᴇ ᴛʜɪs ʙᴏᴛ!</b> "
+                    f"ᴘʟᴇᴀsᴇ ᴊᴏɪɴ ғʀᴏᴍ ᴛʜᴇ ʟɪɴᴋ ʙᴇʟᴏᴡ ᴀɴᴅ ᴛʜᴇɴ ᴄʟɪᴄᴋ ᴏɴ ᴛʀʏ ᴀɢᴀɪɴ.</blockquote>"
+                ),
+                reply_markup=reply_markup,
+                parse_mode=ParseMode.HTML
+            )
+        except UserIsBlocked:
+            pass 
+        except Exception:
+            pass
+            
         return False
 
     return True
 
+# Callback backup check (to prevent crash in start.py if user clicks old check_sub buttons)
+async def check_subscription_status(client, user_id, fsub_channels):
+    not_joined_channels = []
+    is_req_mode = await get_request_forcesub()
+    for channel_id in fsub_channels:
+        try:
+            member = await client.get_chat_member(channel_id, user_id)
+            if member.status not in [ChatMemberStatus.MEMBER, ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.OWNER]:
+                not_joined_channels.append(channel_id)
+        except:
+            not_joined_channels.append(channel_id)
+            
+    if not_joined_channels:
+        buttons = []
+        for ch_id in not_joined_channels:
+            try:
+                chat = await client.get_chat(ch_id)
+                if is_req_mode:
+                    invite = await client.create_chat_invite_link(chat_id=ch_id, creates_join_request=True)
+                    link = invite.invite_link
+                else:
+                    link = chat.invite_link or await client.export_chat_invite_link(ch_id)
+                buttons.append([Button(f"• Jᴏɪɴ {chat.title} •", url=link, style=ButtonStyle.SUCCESS)])
+            except:
+                continue
+        buttons.append([Button("♻️ Tʀʏ Aɢᴀɪɴ ♻️", callback_data="check_sub", style=ButtonStyle.PRIMARY)])
+        subscription_message = "<b>⚠️ Hᴇʟʟᴏ,</b>\n\n<blockquote expandable><b>ʏᴏᴜ ᴍᴜsᴛ ᴊᴏɪɴ ᴏᴜʀ ᴜᴘᴅᴀᴛᴇs ᴄʜᴀɴɴᴇʟ(s) ᴛᴏ ᴜsᴇ ᴛʜɪs ʙᴏᴛ!</b> ᴘʟᴇᴀsᴇ ᴊᴏɪɴ ғʀᴏᴍ ᴛʜᴇ ʟɪɴᴋ ʙᴇʟᴏᴡ ᴀɴᴅ ᴛʜᴇɴ ᴄʟɪᴄᴋ ᴏɴ ᴛʀʏ ᴀɢᴀɪɴ.</blockquote>"
+        return False, subscription_message, InlineKeyboardMarkup(buttons)
+    return True, "", None
+
 # --- COMMANDS ---
 @Bot.on_message(filters.command('add_fsub') & filters.private & is_owner_or_admin)
 async def add_forcesub(client: Bot, message: Message):
-    pro = await message.reply("<blockquote><b><i>🔄 Pʀᴏᴄᴇssɪɴɢ....</i></b></blockquote>", quote=True, parse_mode=ParseMode.HTML)
+    pro = await message.reply("<blockquote><b><i>🔄 Pʀᴏᴄᴇssɪɴɢ....</i></b></blockquote>", parse_mode=ParseMode.HTML)
     check = 0
     channel_ids = await get_fsub_channels()
     fsubs = message.text.split()[1:]
@@ -159,13 +194,15 @@ async def add_forcesub(client: Bot, message: Message):
             channel_list += f"<blockquote>❌ <b>Iɴᴠᴀʟɪᴅ ID Fᴏʀᴍᴀᴛ:</b> <code>{sub_id}</code></blockquote>\n"
     
     try:
-        if check > 0: await pro.edit(f'<blockquote><b>✅ {check} Fᴏʀᴄᴇ-Sᴜʙ Cʜᴀɴɴᴇʟ(s) Aᴅᴅᴇᴅ!</b></blockquote>\n\n{channel_list}', reply_markup=reply_markup, disable_web_page_preview=True, parse_mode=ParseMode.HTML)
-        else: await pro.edit(f'<blockquote><b>❌ Eʀʀᴏʀ ᴏᴄᴄᴜʀᴇᴅ ᴡʜɪʟᴇ ᴀᴅᴅɪɴɢ.</b></blockquote>\n\n{channel_list}', reply_markup=reply_markup, disable_web_page_preview=True, parse_mode=ParseMode.HTML)
+        if check > 0: 
+            await pro.edit(f'<blockquote><b>✅ {check} Fᴏʀᴄᴇ-Sᴜʙ Cʜᴀɴɴᴇʟ(s) Aᴅᴅᴇᴅ!</b></blockquote>\n\n{channel_list}', reply_markup=reply_markup, parse_mode=ParseMode.HTML, link_preview_options=LinkPreviewOptions(is_disabled=True))
+        else: 
+            await pro.edit(f'<blockquote><b>❌ Eʀʀᴏʀ ᴏᴄᴄᴜʀᴇᴅ ᴡʜɪʟᴇ ᴀᴅᴅɪɴɢ.</b></blockquote>\n\n{channel_list}', reply_markup=reply_markup, parse_mode=ParseMode.HTML, link_preview_options=LinkPreviewOptions(is_disabled=True))
     except MessageNotModified: pass
 
 @Bot.on_message(filters.command('del_fsub') & filters.private & is_owner_or_admin)
 async def delete_all_forcesub(client: Bot, message: Message):
-    pro = await message.reply("<blockquote><b><i>🔄 Pʀᴏᴄᴇssɪɴɢ....</i></b></blockquote>", quote=True, parse_mode=ParseMode.HTML)
+    pro = await message.reply("<blockquote><b><i>🔄 Pʀᴏᴄᴇssɪɴɢ....</i></b></blockquote>", parse_mode=ParseMode.HTML)
     channels = await get_fsub_channels()
     fsubs = message.text.split()[1:]
     reply_markup = InlineKeyboardMarkup([[Button("Cʟᴏsᴇ ✖️", callback_data="close", style=ButtonStyle.DANGER)]])
@@ -204,7 +241,7 @@ async def delete_all_forcesub(client: Bot, message: Message):
 
 @Bot.on_message(filters.command('fsub_chnl') & filters.private & is_owner_or_admin)
 async def get_forcesub(client: Bot, message: Message):
-    pro = await message.reply("<blockquote><b><i>🔄 Pʀᴏᴄᴇssɪɴɢ....</i></b></blockquote>", quote=True, parse_mode=ParseMode.HTML)
+    pro = await message.reply("<blockquote><b><i>🔄 Pʀᴏᴄᴇssɪɴɢ....</i></b></blockquote>", parse_mode=ParseMode.HTML)
     channels = await get_fsub_channels()
     reply_markup = InlineKeyboardMarkup([[Button("Cʟᴏsᴇ ✖️", callback_data="close", style=ButtonStyle.DANGER)]])
 
@@ -224,7 +261,7 @@ async def get_forcesub(client: Bot, message: Message):
         await asyncio.sleep(0.3)
             
     await message.reply_chat_action(ChatAction.CANCEL)
-    try: await pro.edit(channel_list, reply_markup=reply_markup, disable_web_page_preview=True, parse_mode=ParseMode.HTML)
+    try: await pro.edit(channel_list, reply_markup=reply_markup, parse_mode=ParseMode.HTML, link_preview_options=LinkPreviewOptions(is_disabled=True))
     except MessageNotModified: pass
 
 @Bot.on_message(filters.command('req_fsub') & filters.private & is_owner_or_admin)
@@ -267,4 +304,4 @@ async def toggle_req_fsub(client: Bot, query: CallbackQuery):
     try: await query.message.edit_text(text=f"<b>🔧 Rᴇǫᴜᴇsᴛ Fᴏʀᴄᴇ-Sᴜʙ Mᴏᴅᴇ</b>\n\n{on_txt if is_on else off_txt}", reply_markup=InlineKeyboardMarkup(button), parse_mode=ParseMode.HTML)
     except MessageNotModified: pass
     await query.answer(f"Request Force Sub set to {action.upper()}", show_alert=True)
-    
+                
