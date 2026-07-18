@@ -3,11 +3,11 @@ import os
 import asyncio
 import config
 from pyrogram import Client, filters
-from pyrogram.types import Message, User, ChatJoinRequest, ChatMemberUpdated, InlineKeyboardMarkup, ChatEventFilter
-from pyrogram.enums import ChatMemberStatus, ParseMode, ButtonStyle, ChatEventAction
+from pyrogram.types import Message, ChatJoinRequest, InlineKeyboardMarkup
+from pyrogram.enums import ParseMode, ButtonStyle
 from pyrogram.types import InlineKeyboardButton as PyroButton
 
-from database.database import set_approval_off, is_approval_off, database, encode, get_channels
+from database.database import set_approval_off, is_approval_off, database
 from helper_func import is_owner_or_admin
 from bot import Bot
 
@@ -38,138 +38,7 @@ APPROVAL_WAIT_TIME = 2
 AUTO_APPROVE_ENABLED = True
 req_db = database['pending_requests']
 
-# --- BACKGROUND TASK: CHANNEL RECENT ACTIONS TRACKER ---
-last_event_ids = {}
-is_tracker_running = False
-
-async def channel_leave_tracker(client: Bot):
-    while True:
-        try:
-            channels = await get_channels()
-            if channels:
-                for chat_id in channels:
-                    try:
-                        is_first_run = chat_id not in last_event_ids
-                        latest_id = last_event_ids.get(chat_id, 0)
-                        new_latest_id = latest_id
-                        
-                        events = []
-                        # Fetch recent Admin Logs for members leaving
-                        async for event in client.get_chat_event_log(chat_id, limit=15):
-                            if "MEMBER_LEFT" in str(event.action):
-                                if is_first_run:
-                                    new_latest_id = max(new_latest_id, event.id)
-                                    break  # Sirf initial sync, message nahi bhejenge
-                                    
-                                if event.id <= latest_id:
-                                    break
-                                    
-                                events.append(event)
-                                new_latest_id = max(new_latest_id, event.id)
-                        
-                        if is_first_run:
-                            last_event_ids[chat_id] = new_latest_id if new_latest_id > 0 else 1
-                            continue
-                            
-                        # Process naye leavers ko
-                        for event in events:
-                            user = event.user
-                            if not user:
-                                continue
-                                
-                            # 1. Database se clear karo
-                            await req_db.update_one(
-                                {"user_id": user.id},
-                                {"$pull": {"channels": chat_id}}
-                            )
-                            
-                            # 2. Farewell & Rejoin Link bhejo
-                            try:
-                                base64_request = await encode(str(chat_id))
-                                me = await client.get_me()
-                                rejoin_link = f"https://t.me/{me.username}?start=req_{base64_request}"
-                                
-                                chat_info = await client.get_chat(chat_id)
-                                chat_name = chat_info.title if chat_info else "Our Channel"
-                                
-                                caption = (
-                                    f"<blockquote expandable><b>😢 Fᴀʀᴇᴡᴇʟʟ {user.first_name}!</b>\n\n"
-                                    f"Yᴏᴜ ᴊᴜsᴛ ʟᴇғᴛ <b>{chat_name}</b>.\n"
-                                    f"Iғ ʏᴏᴜ ʟᴇғᴛ ʙʏ ᴍɪsᴛᴀᴋᴇ ᴏʀ ᴡᴀɴᴛ ᴛᴏ ʀᴇᴊᴏɪɴ ʟᴀᴛᴇʀ, ʏᴏᴜ ᴄᴀɴ ɢᴇɴᴇʀᴀᴛᴇ ᴀ ғʀᴇsʜ ᴀᴄᴄᴇss ʟɪɴᴋ ʙʏ ᴄʟɪᴄᴋɪɴɢ ᴛʜᴇ ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ.</blockquote>"
-                                )
-                                
-                                buttons = [
-                                    [Button("♻️ Gᴇɴᴇʀᴀᴛᴇ Lɪɴᴋ Aɢᴀɪɴ", url=rejoin_link, style=ButtonStyle.SUCCESS)],
-                                    [Button("Cʟᴏsᴇ ✖️", callback_data="close", style=ButtonStyle.DANGER)]
-                                ]
-                                
-                                await client.send_message(
-                                    chat_id=user.id,
-                                    text=caption,
-                                    reply_markup=InlineKeyboardMarkup(buttons),
-                                    parse_mode=ParseMode.HTML
-                                )
-                            except Exception:
-                                pass
-                                
-                        last_event_ids[chat_id] = max(last_event_ids.get(chat_id, 0), new_latest_id)
-                    except Exception:
-                        pass
-        except Exception:
-            pass
-            
-        await asyncio.sleep(30) # Har 30 second me check karega bina flood wait aaye
-
-# --- KICKSTART THE BACKGROUND TRACKER ---
-@Bot.on_message(filters.all, group=-99)
-async def start_tracker(client: Bot, message: Message):
-    global is_tracker_running
-    if not is_tracker_running:
-        is_tracker_running = True
-        asyncio.create_task(channel_leave_tracker(client))
-        print("✅ Channel Leave Tracker Started successfully!")
-
-
-# --- 1. NORMAL GROUP LEAVE EVENT (Groups ke liye fast trigger) ---
-@Bot.on_chat_member_updated()
-async def handle_Chatmembers(client: Bot, update: ChatMemberUpdated):
-    chat_id = update.chat.id
-    new_member = update.new_chat_member
-    
-    if not new_member:
-        return
-        
-    if new_member.status in [ChatMemberStatus.LEFT, ChatMemberStatus.BANNED]:
-        user_id = new_member.user.id
-        await req_db.update_one(
-            {"user_id": user_id},
-            {"$pull": {"channels": chat_id}}
-        )
-        try:
-            base64_request = await encode(str(chat_id))
-            me = await client.get_me()
-            rejoin_link = f"https://t.me/{me.username}?start=req_{base64_request}"
-            
-            caption = (
-                f"<blockquote expandable><b>😢 Fᴀʀᴇᴡᴇʟʟ {new_member.user.first_name}!</b>\n\n"
-                f"Yᴏᴜ ᴊᴜsᴛ ʟᴇғᴛ <b>{update.chat.title}</b>.\n"
-                f"Iғ ʏᴏᴜ ʟᴇғᴛ ʙʏ ᴍɪsᴛᴀᴋᴇ ᴏʀ ᴡᴀɴᴛ ᴛᴏ ʀᴇᴊᴏɪɴ ʟᴀᴛᴇʀ, ʏᴏᴜ ᴄᴀɴ ɢᴇɴᴇʀᴀᴛᴇ ᴀ ғʀᴇsʜ ᴀᴄᴄᴇss ʟɪɴᴋ ʙʏ ᴄʟɪᴄᴋɪɴɢ ᴛʜᴇ ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ.</blockquote>"
-            )
-            buttons = [
-                [Button("♻️ Gᴇɴᴇʀᴀᴛᴇ Lɪɴᴋ Aɢᴀɪɴ", url=rejoin_link, style=ButtonStyle.SUCCESS)],
-                [Button("Cʟᴏsᴇ ✖️", callback_data="close", style=ButtonStyle.DANGER)]
-            ]
-            await client.send_message(
-                chat_id=user_id,
-                text=caption,
-                reply_markup=InlineKeyboardMarkup(buttons),
-                parse_mode=ParseMode.HTML
-            )
-        except Exception:
-            pass
-
-
-# --- 2. JOIN REQUEST AANE PAR ACCESS DENE KA LOGIC ---
+# --- JOIN REQUEST AANE PAR ACCESS DENE KA LOGIC ---
 @Bot.on_chat_join_request(filters.group | filters.channel)
 async def autoapprove(client: Bot, message: ChatJoinRequest):
     global AUTO_APPROVE_ENABLED
@@ -177,16 +46,19 @@ async def autoapprove(client: Bot, message: ChatJoinRequest):
     chat = message.chat
     user = message.from_user
 
+    # DATABASE ME SAVE KARO (Taki bina approve hue 'Try Again' kaam kare)
     await req_db.update_one(
         {"user_id": user.id},
         {"$addToSet": {"channels": chat.id}},
         upsert=True
     )
 
+    # Check agar Admin ne Approval OFF kiya hai
     if not AUTO_APPROVE_ENABLED or await is_approval_off(chat.id):
         print(f"Request on HOLD for {user.first_name} in {chat.title}")
         return
 
+    # Normal Auto-Approval Logic
     await asyncio.sleep(APPROVAL_WAIT_TIME)
 
     try:
@@ -261,3 +133,4 @@ async def approve_on_command(client: Bot, message: Message):
         await message.reply_text(f"<blockquote><b>✅ Aᴜᴛᴏ-ᴀᴘᴘʀᴏᴠᴀʟ ɪs ɴᴏᴡ ON ғᴏʀ ᴄʜᴀɴɴᴇʟ:</b>\n<code>{channel_id}</code></blockquote>", parse_mode=ParseMode.HTML)
     else:
         await message.reply_text(f"<blockquote><b>❌ Fᴀɪʟᴇᴅ ᴛᴏ sᴇᴛ ᴀᴜᴛᴏ-ᴀᴘᴘʀᴏᴠᴀʟ ON.</b></blockquote>", parse_mode=ParseMode.HTML)
+        
