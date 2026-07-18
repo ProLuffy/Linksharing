@@ -1,15 +1,16 @@
 # +++ Modified By Yato [telegram username: @i_killed_my_clan & @ProYato] +++ 
 import asyncio
 from pyrogram import Client, filters
-from pyrogram.types import Message, InlineKeyboardMarkup, ChatMemberUpdated
+from pyrogram.types import Message, InlineKeyboardMarkup, ChatMemberUpdated, CallbackQuery
 from pyrogram.enums import ChatMemberStatus, ParseMode, ButtonStyle
 from pyrogram.handlers import ChatMemberUpdatedHandler
 from pyrogram.types import InlineKeyboardButton as PyroButton
 from pyrogram.errors import MessageNotModified
 
-# 🛠️ FIXED: encode ab helper_func se aayega
+# Imports ekdum sahi jagah se
 from database.database import database
-from helper_func import is_owner_or_admin, encode
+from helper_func import is_admin, encode
+from config import OWNER_ID
 from bot import Bot
 
 # --- NATIVE KURIGRAM COLORED BUTTONS ---
@@ -127,8 +128,12 @@ async def capture_bot(client: Bot, message: Message):
         asyncio.create_task(start_ub())
 
 # --- USERBOT MANAGER PANEL ---
-@Bot.on_message(filters.command("userbot") & filters.private & is_owner_or_admin)
+@Bot.on_message(filters.command("userbot") & filters.private)
 async def userbot_panel(client: Bot, message: Message):
+    user_id = message.from_user.id
+    if user_id != OWNER_ID and not await is_admin(user_id):
+        return
+        
     global MAIN_BOT
     if not MAIN_BOT: MAIN_BOT = client
         
@@ -141,8 +146,15 @@ async def userbot_panel(client: Bot, message: Message):
     ]
     await message.reply(text, reply_markup=InlineKeyboardMarkup(buttons), parse_mode=ParseMode.HTML)
 
-@Bot.on_callback_query(filters.regex(r"^ub_") & is_owner_or_admin)
-async def ub_callbacks(client: Bot, query):
+
+# 🔥 FIXED: group=-1 diya hai taki start.py isko block na kar paye! 
+@Bot.on_callback_query(filters.regex(r"^ub_"), group=-1)
+async def ub_callbacks(client: Bot, query: CallbackQuery):
+    # Security Check
+    user_id = query.from_user.id
+    if user_id != OWNER_ID and not await is_admin(user_id):
+        return await query.answer("You are not authorized!", show_alert=True)
+        
     global USERBOT
     data = query.data
     
