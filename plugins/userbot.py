@@ -1,14 +1,14 @@
 # +++ Modified By Yato [telegram username: @i_killed_my_clan & @ProYato] +++ 
 import asyncio
 from pyrogram import Client, filters
-from pyrogram.types import Message, InlineKeyboardMarkup, ChatMemberUpdated, CallbackQuery
+from pyrogram.types import Message, InlineKeyboardMarkup, ChatMemberUpdated, CallbackQuery, ChatPrivileges
 from pyrogram.enums import ChatMemberStatus, ParseMode, ButtonStyle
 from pyrogram.handlers import ChatMemberUpdatedHandler
 from pyrogram.types import InlineKeyboardButton as PyroButton
-from pyrogram.errors import MessageNotModified
+from pyrogram.errors import MessageNotModified, RPCError
 
-# Imports ekdum sahi jagah se
-from database.database import database
+# Imports
+from database.database import database, get_fsub_channels
 from helper_func import is_admin, encode
 from config import OWNER_ID
 from bot import Bot
@@ -42,7 +42,8 @@ req_db = database['pending_requests']
 
 USERBOT = None
 MAIN_BOT = None
-waiting_for_session = {}  # 🛠️ NAYA: Memory State for Session String
+waiting_for_session = {}  
+waiting_for_promote = {}  
 
 async def get_session():
     doc = await userbot_db.find_one({"_id": "session"})
@@ -54,7 +55,7 @@ async def save_session(string):
 async def delete_session():
     await userbot_db.delete_one({"_id": "session"})
 
-# --- USERBOT LEAVE TRACKER (Hardcoded Rights Check) ---
+# --- USERBOT LEAVE TRACKER ---
 async def on_user_leave(client: Client, update: ChatMemberUpdated):
     if not MAIN_BOT:
         return
@@ -67,7 +68,6 @@ async def on_user_leave(client: Client, update: ChatMemberUpdated):
         
     if new_member.status in [ChatMemberStatus.LEFT, ChatMemberStatus.BANNED]:
         try:
-            # CHECKING IF USERBOT HAS FULL RIGHTS IN THIS CHANNEL
             me = await client.get_chat_member(chat_id, "me")
             privs = me.privileges
             if not (privs and privs.can_post_messages and privs.can_invite_users and privs.can_delete_messages):
@@ -76,11 +76,8 @@ async def on_user_leave(client: Client, update: ChatMemberUpdated):
             return
             
         user_id = new_member.user.id
-        
-        # 1. Remove from database
         await req_db.update_one({"user_id": user_id}, {"$pull": {"channels": chat_id}})
         
-        # 2. Send farewell and rejoin link via MAIN BOT
         try:
             base64_request = await encode(str(chat_id))
             bot_me = await MAIN_BOT.get_me()
@@ -114,19 +111,26 @@ async def start_ub():
         try:
             USERBOT = Client("Userbot", session_string=session, in_memory=True)
             await USERBOT.start()
-            # Background listener attach kar diya
             USERBOT.add_handler(ChatMemberUpdatedHandler(on_user_leave, filters.channel | filters.group))
             print("✅ Userbot Active & Listening for Leaves!")
         except Exception as e:
             print(f"❌ Userbot Failed to start: {e}")
 
-# (Hidden Trigger) Jab bhi bot start hoga, ye Main Bot ko capture karke Userbot on kar dega
 @Bot.on_message(filters.all, group=-100)
 async def capture_bot(client: Bot, message: Message):
     global MAIN_BOT
     if not MAIN_BOT:
         MAIN_BOT = client
         asyncio.create_task(start_ub())
+
+def get_panel_markup():
+    return InlineKeyboardMarkup([
+        [Button("➕ Aᴅᴅ Usᴇʀʙᴏᴛ", callback_data="ub_add", style=ButtonStyle.SUCCESS),
+         Button("🗑 Rᴇᴍᴏᴠᴇ", callback_data="ub_rem", style=ButtonStyle.DANGER)],
+        [Button("👑 Aᴜᴛᴏ-Pʀᴏᴍᴏᴛᴇ", callback_data="ub_prom", style=ButtonStyle.PRIMARY),
+         Button("📊 Cʜᴇᴄᴋ", callback_data="ub_chk", style=ButtonStyle.PRIMARY)],
+        [Button("Cʟᴏsᴇ ✖️", callback_data="close", style=ButtonStyle.DANGER)]
+    ])
 
 # --- USERBOT MANAGER PANEL ---
 @Bot.on_message(filters.command("userbot") & filters.private)
@@ -139,19 +143,12 @@ async def userbot_panel(client: Bot, message: Message):
     if not MAIN_BOT: MAIN_BOT = client
         
     text = "<blockquote expandable><b>🤖 Usᴇʀʙᴏᴛ Mᴀɴᴀɢᴇᴍᴇɴᴛ Pᴀɴᴇʟ</b>\n\n<i>Mᴀɴᴀɢᴇ ʏᴏᴜʀ sᴇssɪᴏɴ sᴛʀɪɴɢ ʜᴇʀᴇ ᴛᴏ ᴛʀᴀᴄᴋ ᴄʜᴀɴɴᴇʟ ʟᴇᴀᴠᴇ ᴇᴠᴇɴᴛs.</i></blockquote>"
-    buttons = [
-        [Button("➕ Aᴅᴅ Usᴇʀʙᴏᴛ", callback_data="ub_add", style=ButtonStyle.SUCCESS),
-         Button("🗑 Rᴇᴍᴏᴠᴇ", callback_data="ub_rem", style=ButtonStyle.DANGER)],
-        [Button("📊 Cʜᴇᴄᴋ Sᴛᴀᴛᴜs", callback_data="ub_chk", style=ButtonStyle.PRIMARY)],
-        [Button("Cʟᴏsᴇ ✖️", callback_data="close", style=ButtonStyle.DANGER)]
-    ]
-    await message.reply(text, reply_markup=InlineKeyboardMarkup(buttons), parse_mode=ParseMode.HTML)
+    await message.reply(text, reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
 
 
 # 🔥 INLINE CALLBACKS
 @Bot.on_callback_query(filters.regex(r"^ub_"), group=-1)
 async def ub_callbacks(client: Bot, query: CallbackQuery):
-    # Security Check
     user_id = query.from_user.id
     if user_id != OWNER_ID and not await is_admin(user_id):
         return await query.answer("You are not authorized!", show_alert=True)
@@ -175,26 +172,51 @@ async def ub_callbacks(client: Bot, query: CallbackQuery):
             except: pass
             USERBOT = None
         await delete_session()
-        await query.answer("🗑 Userbot Session Removed Successfully!", show_alert=True)
+        await query.message.edit_text("<blockquote><b>🗑 Usᴇʀʙᴏᴛ Sᴇssɪᴏɴ Rᴇᴍᴏᴠᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+        await query.answer()
         
     elif data == "ub_chk":
-        if USERBOT and USERBOT.is_connected:
-            me = await USERBOT.get_me()
-            await query.answer(f"✅ Userbot is Active & Listening!\nUser: {me.first_name}", show_alert=True)
+        await query.answer()
+        if USERBOT:
+            try:
+                me = await USERBOT.get_me()
+                info_text = (
+                    f"<blockquote><b>✅ Usᴇʀʙᴏᴛ ɪs Aᴄᴛɪᴠᴇ!</b>\n\n"
+                    f"<b>👤 Nᴀᴍᴇ:</b> {me.first_name}\n"
+                    f"<b>🆔 ID:</b> <code>{me.id}</code>\n"
+                    f"<b>🔗 Usᴇʀɴᴀᴍᴇ:</b> @{me.username if me.username else 'None'}</blockquote>"
+                )
+                await query.message.edit_text(info_text, reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+            except Exception as e:
+                await query.message.edit_text(f"<blockquote><b>❌ Eʀʀᴏʀ:</b> Cᴏᴜʟᴅ ɴᴏᴛ ғᴇᴛᴄʜ Usᴇʀʙᴏᴛ ᴅᴀᴛᴀ. ɪᴛ ᴍɪɢʜᴛ ʙᴇ ᴏғғʟɪɴᴇ.\n<code>{e}</code></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
         else:
-            await query.answer("❌ Userbot is Offline or Not Added!", show_alert=True)
+            await query.message.edit_text("<blockquote><b>❌ Usᴇʀʙᴏᴛ ɪs Oғғʟɪɴᴇ ᴏʀ Nᴏᴛ Aᴅᴅᴇᴅ!</b></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+            
+    elif data == "ub_prom":
+        if not USERBOT:
+            return await query.answer("❌ Add Userbot First!", show_alert=True)
+        await query.message.delete()
+        waiting_for_promote[user_id] = True
+        await client.send_message(
+            chat_id=user_id,
+            text="<blockquote><b>👑 Sᴇɴᴅ ᴛʜᴇ Cʜᴀɴɴᴇʟ ID ᴛᴏ Pʀᴏᴍᴏᴛᴇ ᴛʜᴇ Usᴇʀʙᴏᴛ ɪɴ:</b>\n(Sᴇɴᴅ 'cancel' ᴛᴏ ᴀʙᴏʀᴛ)</blockquote>",
+            parse_mode=ParseMode.HTML
+        )
+        await query.answer()
 
 
-# 🛠️ NAYA: SESSION LISTENER HANDLER
+# 🛠️ SESSION RECEIVER & AUTO-PROMOTER
 @Bot.on_message(filters.private & filters.text, group=-2)
-async def session_receiver(client: Bot, message: Message):
+async def native_input_receiver(client: Bot, message: Message):
     user_id = message.from_user.id
+    
+    # 1. HANDLING SESSION INPUT
     if waiting_for_session.get(user_id):
         session_str = message.text
         del waiting_for_session[user_id]
         
         if session_str.lower() == "cancel":
-            return await message.reply("<blockquote><b>❌ Pʀᴏᴄᴇss Cᴀɴᴄᴇʟʟᴇᴅ.</b></blockquote>", parse_mode=ParseMode.HTML)
+            return await message.reply("<blockquote><b>❌ Pʀᴏᴄᴇss Cᴀɴᴄᴇʟʟᴇᴅ.</b></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
             
         temp_msg = await message.reply("<blockquote><i>🔄 Cʜᴇᴄᴋɪɴɢ sᴇssɪᴏɴ...</i></blockquote>", parse_mode=ParseMode.HTML)
         try:
@@ -211,8 +233,68 @@ async def session_receiver(client: Bot, message: Message):
                 except: pass
             await start_ub()
             
-            await temp_msg.edit(f"<blockquote><b>✅ Usᴇʀʙᴏᴛ Aᴅᴅᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>\nLᴏɢɢᴇᴅ ɪɴ ᴀs: <b>{me.first_name}</b>\n\n<i>Lᴇᴀᴠᴇ ᴛʀᴀᴄᴋᴇʀ ɪs ɴᴏᴡ ᴀᴄᴛɪᴠᴇ.</i></blockquote>", parse_mode=ParseMode.HTML)
+            # --- AUTO PROMOTE IN FSUB CHANNELS ---
+            await temp_msg.edit("<blockquote><i>🔄 Aᴜᴛᴏ-Pʀᴏᴍᴏᴛɪɴɢ Usᴇʀʙᴏᴛ ɪɴ Fsᴜʙ ᴄʜᴀɴɴᴇʟs...</i></blockquote>", parse_mode=ParseMode.HTML)
+            promoted_count = 0
+            fsub_channels = await get_fsub_channels()
+            
+            if fsub_channels:
+                for ch_id in fsub_channels:
+                    try:
+                        await MAIN_BOT.promote_chat_member(
+                            chat_id=ch_id,
+                            user_id=me.id,
+                            privileges=ChatPrivileges(
+                                can_manage_chat=True,
+                                can_delete_messages=True,
+                                can_invite_users=True,
+                                can_restrict_members=True,
+                                can_post_messages=True
+                            )
+                        )
+                        promoted_count += 1
+                    except Exception:
+                        pass
+                        
+            success_text = (
+                f"<blockquote><b>✅ Usᴇʀʙᴏᴛ Aᴅᴅᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>\n\n"
+                f"<b>👤 Nᴀᴍᴇ:</b> {me.first_name}\n"
+                f"<b>🆔 ID:</b> <code>{me.id}</code>\n"
+                f"<b>🔗 Usᴇʀɴᴀᴍᴇ:</b> @{me.username if me.username else 'None'}\n\n"
+                f"<i>👑 Aᴜᴛᴏ-Pʀᴏᴍᴏᴛᴇᴅ ɪɴ {promoted_count} Fsᴜʙ Cʜᴀɴɴᴇʟs.</i>\n"
+                f"<i>Lᴇᴀᴠᴇ ᴛʀᴀᴄᴋᴇʀ ɪs ɴᴏᴡ ᴀᴄᴛɪᴠᴇ.</i></blockquote>"
+            )
+            await temp_msg.edit(success_text, reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
         except Exception as e:
-            await temp_msg.edit(f"<blockquote><b>❌ Iɴᴠᴀʟɪᴅ Sᴇssɪᴏɴ!</b>\nEʀʀᴏʀ: <code>{e}</code></blockquote>", parse_mode=ParseMode.HTML)
+            await temp_msg.edit(f"<blockquote><b>❌ Iɴᴠᴀʟɪᴅ Sᴇssɪᴏɴ!</b>\nEʀʀᴏʀ: <code>{e}</code></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+            
+        message.stop_propagation()
+
+    # 2. HANDLING MANUAL PROMOTE INPUT
+    elif waiting_for_promote.get(user_id):
+        chat_id_str = message.text
+        del waiting_for_promote[user_id]
+        
+        if chat_id_str.lower() == "cancel":
+            return await message.reply("<blockquote><b>❌ Pʀᴏᴄᴇss Cᴀɴᴄᴇʟʟᴇᴅ.</b></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+            
+        temp_msg = await message.reply("<blockquote><i>🔄 Pʀᴏᴍᴏᴛɪɴɢ Usᴇʀʙᴏᴛ...</i></blockquote>", parse_mode=ParseMode.HTML)
+        try:
+            ch_id = int(chat_id_str)
+            me = await USERBOT.get_me()
+            await MAIN_BOT.promote_chat_member(
+                chat_id=ch_id,
+                user_id=me.id,
+                privileges=ChatPrivileges(
+                    can_manage_chat=True,
+                    can_delete_messages=True,
+                    can_invite_users=True,
+                    can_restrict_members=True,
+                    can_post_messages=True
+                )
+            )
+            await temp_msg.edit(f"<blockquote><b>👑 Usᴇʀʙᴏᴛ Sᴜᴄᴄᴇssғᴜʟʟʏ Pʀᴏᴍᴏᴛᴇᴅ ɪɴ:</b>\n<code>{ch_id}</code></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+        except Exception as e:
+            await temp_msg.edit(f"<blockquote><b>❌ Fᴀɪʟᴇᴅ ᴛᴏ Pʀᴏᴍᴏᴛᴇ!</b>\nMᴀᴋᴇ sᴜʀᴇ ᴛʜᴇ Bᴏᴛ ɪs ᴀɴ Aᴅᴍɪɴ ɪɴ ᴛʜᴀᴛ Cʜᴀɴɴᴇʟ.\nEʀʀᴏʀ: <code>{e}</code></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
             
         message.stop_propagation()
