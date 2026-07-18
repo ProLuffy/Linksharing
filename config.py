@@ -5,7 +5,7 @@ import logging
 from logging.handlers import RotatingFileHandler
 
 # Recommended
-TG_BOT_TOKEN = os.environ.get("TG_BOT_TOKEN", "7563033107:AAHOGjJc7A1z4IHADQEqeTd1eVCGjKe4a_Q")
+TG_BOT_TOKEN = os.environ.get("TG_BOT_TOKEN", "7403693425:AAHwGyWW_sVf6Ips2J1Mh8uQyMjgDiy3mIk")
 APP_ID = int(os.environ.get("APP_ID", "28264594"))
 API_HASH = os.environ.get("API_HASH", "94ca8a089020a2290fd29a41f18acb94")
 
