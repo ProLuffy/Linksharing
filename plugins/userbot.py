@@ -127,7 +127,7 @@ def get_panel_markup():
     return InlineKeyboardMarkup([
         [Button("➕ Aᴅᴅ Usᴇʀʙᴏᴛ", callback_data="ub_add", style=ButtonStyle.SUCCESS),
          Button("🗑 Rᴇᴍᴏᴠᴇ", callback_data="ub_rem", style=ButtonStyle.DANGER)],
-        [Button("👑 Aᴜᴛᴏ-Pʀᴏᴍᴏᴛᴇ", callback_data="ub_prom", style=ButtonStyle.PRIMARY),
+        [Button("🎯 Aᴅᴅ Tʀᴀᴄᴋᴇʀ (Cʜᴀɴɴᴇʟ)", callback_data="ub_prom", style=ButtonStyle.PRIMARY),
          Button("📊 Cʜᴇᴄᴋ", callback_data="ub_chk", style=ButtonStyle.PRIMARY)],
         [Button("Cʟᴏsᴇ ✖️", callback_data="close", style=ButtonStyle.DANGER)]
     ])
@@ -199,13 +199,13 @@ async def ub_callbacks(client: Bot, query: CallbackQuery):
         waiting_for_promote[user_id] = True
         await client.send_message(
             chat_id=user_id,
-            text="<blockquote><b>👑 Sᴇɴᴅ ᴛʜᴇ Cʜᴀɴɴᴇʟ ID ᴛᴏ Pʀᴏᴍᴏᴛᴇ ᴛʜᴇ Usᴇʀʙᴏᴛ ɪɴ:</b>\n(Sᴇɴᴅ 'cancel' ᴛᴏ ᴀʙᴏʀᴛ)</blockquote>",
+            text="<blockquote><b>🎯 Sᴇɴᴅ ᴛʜᴇ Cʜᴀɴɴᴇʟ ID ᴛᴏ Aᴄᴛɪᴠᴀᴛᴇ Tʀᴀᴄᴋᴇʀ:</b>\n<i>Exᴀᴍᴘʟᴇ: <code>-1002589439268</code></i>\n(Sᴇɴᴅ 'cancel' ᴛᴏ ᴀʙᴏʀᴛ)</blockquote>",
             parse_mode=ParseMode.HTML
         )
         await query.answer()
 
 
-# 🛠️ SESSION RECEIVER & AUTO-PROMOTER
+# 🛠️ SESSION RECEIVER & MANUAL TRACKER ADDER
 @Bot.on_message(filters.private & filters.text, group=-2)
 async def native_input_receiver(client: Bot, message: Message):
     user_id = message.from_user.id
@@ -218,13 +218,21 @@ async def native_input_receiver(client: Bot, message: Message):
         if session_str.lower() == "cancel":
             return await message.reply("<blockquote><b>❌ Pʀᴏᴄᴇss Cᴀɴᴄᴇʟʟᴇᴅ.</b></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
             
-        temp_msg = await message.reply("<blockquote><i>🔄 Cʜᴇᴄᴋɪɴɢ sᴇssɪᴏɴ...</i></blockquote>", parse_mode=ParseMode.HTML)
+        temp_msg = await message.reply("<blockquote><i>🔄 Cʜᴇᴄᴋɪɴɢ sᴇssɪᴏɴ & Fɪxɪɴɢ Pᴇᴇʀ IDs...</i></blockquote>", parse_mode=ParseMode.HTML)
         try:
             temp_ub = Client("TempUB", session_string=session_str, in_memory=True)
             await temp_ub.start()
             me = await temp_ub.get_me()
-            await temp_ub.stop()
             
+            # --- 🚀 ANTI PEER_ID_INVALID FIX ---
+            # Userbot chupke se main bot ko msg bhejega taki unki pehchaan ho jaye
+            bot_me = await MAIN_BOT.get_me()
+            try:
+                await temp_ub.send_message(bot_me.username, "ping")
+            except Exception:
+                pass 
+                
+            await temp_ub.stop()
             await save_session(session_str)
             
             global USERBOT
@@ -233,36 +241,11 @@ async def native_input_receiver(client: Bot, message: Message):
                 except: pass
             await start_ub()
             
-            # --- AUTO PROMOTE IN FSUB CHANNELS ---
-            await temp_msg.edit("<blockquote><i>🔄 Aᴜᴛᴏ-Pʀᴏᴍᴏᴛɪɴɢ Usᴇʀʙᴏᴛ ɪɴ Fsᴜʙ ᴄʜᴀɴɴᴇʟs...</i></blockquote>", parse_mode=ParseMode.HTML)
-            promoted_count = 0
-            fsub_channels = await get_fsub_channels()
-            
-            if fsub_channels:
-                for ch_id in fsub_channels:
-                    try:
-                        await MAIN_BOT.promote_chat_member(
-                            chat_id=ch_id,
-                            user_id=me.id,
-                            privileges=ChatPrivileges(
-                                can_manage_chat=True,
-                                can_delete_messages=True,
-                                can_invite_users=True,
-                                can_restrict_members=True,
-                                can_post_messages=True
-                            )
-                        )
-                        promoted_count += 1
-                    except Exception:
-                        pass
-                        
             success_text = (
                 f"<blockquote><b>✅ Usᴇʀʙᴏᴛ Aᴅᴅᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>\n\n"
                 f"<b>👤 Nᴀᴍᴇ:</b> {me.first_name}\n"
                 f"<b>🆔 ID:</b> <code>{me.id}</code>\n"
-                f"<b>🔗 Usᴇʀɴᴀᴍᴇ:</b> @{me.username if me.username else 'None'}\n\n"
-                f"<i>👑 Aᴜᴛᴏ-Pʀᴏᴍᴏᴛᴇᴅ ɪɴ {promoted_count} Fsᴜʙ Cʜᴀɴɴᴇʟs.</i>\n"
-                f"<i>Lᴇᴀᴠᴇ ᴛʀᴀᴄᴋᴇʀ ɪs ɴᴏᴡ ᴀᴄᴛɪᴠᴇ.</i></blockquote>"
+                f"<b>🔗 Usᴇʀɴᴀᴍᴇ:</b> @{me.username if me.username else 'None'}</blockquote>"
             )
             await temp_msg.edit(success_text, reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
         except Exception as e:
@@ -270,7 +253,7 @@ async def native_input_receiver(client: Bot, message: Message):
             
         message.stop_propagation()
 
-    # 2. HANDLING MANUAL PROMOTE INPUT
+    # 2. HANDLING ADD TRACKER INPUT
     elif waiting_for_promote.get(user_id):
         chat_id_str = message.text
         del waiting_for_promote[user_id]
@@ -278,10 +261,16 @@ async def native_input_receiver(client: Bot, message: Message):
         if chat_id_str.lower() == "cancel":
             return await message.reply("<blockquote><b>❌ Pʀᴏᴄᴇss Cᴀɴᴄᴇʟʟᴇᴅ.</b></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
             
-        temp_msg = await message.reply("<blockquote><i>🔄 Pʀᴏᴍᴏᴛɪɴɢ Usᴇʀʙᴏᴛ...</i></blockquote>", parse_mode=ParseMode.HTML)
+        temp_msg = await message.reply("<blockquote><i>🔄 Sᴇᴛᴛɪɴɢ ᴜᴘ Lᴇᴀᴠᴇ Tʀᴀᴄᴋᴇʀ...</i></blockquote>", parse_mode=ParseMode.HTML)
         try:
             ch_id = int(chat_id_str)
             me = await USERBOT.get_me()
+            
+            # Ek baar aur safety ke liye ping maar dete hain
+            bot_me = await MAIN_BOT.get_me()
+            try: await USERBOT.send_message(bot_me.username, "ping")
+            except: pass
+
             await MAIN_BOT.promote_chat_member(
                 chat_id=ch_id,
                 user_id=me.id,
@@ -293,8 +282,10 @@ async def native_input_receiver(client: Bot, message: Message):
                     can_post_messages=True
                 )
             )
-            await temp_msg.edit(f"<blockquote><b>👑 Usᴇʀʙᴏᴛ Sᴜᴄᴄᴇssғᴜʟʟʏ Pʀᴏᴍᴏᴛᴇᴅ ɪɴ:</b>\n<code>{ch_id}</code></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
-        except Exception as e:
-            await temp_msg.edit(f"<blockquote><b>❌ Fᴀɪʟᴇᴅ ᴛᴏ Pʀᴏᴍᴏᴛᴇ!</b>\nMᴀᴋᴇ sᴜʀᴇ ᴛʜᴇ Bᴏᴛ ɪs ᴀɴ Aᴅᴍɪɴ ɪɴ ᴛʜᴀᴛ Cʜᴀɴɴᴇʟ.\nEʀʀᴏʀ: <code>{e}</code></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+            await temp_msg.edit(f"<blockquote><b>🎯 Tʀᴀᴄᴋᴇʀ Aᴄᴛɪᴠᴀᴛᴇᴅ!</b>\nUsᴇʀʙᴏᴛ ɪs ɴᴏᴡ Aᴅᴍɪɴ ɪɴ:\n<code>{ch_id}</code>\n\n<i>Fᴀʀᴇᴡᴇʟʟ ᴍᴇssᴀɢᴇs ᴡɪʟʟ ɴᴏᴡ ᴡᴏʀᴋ ᴘᴇʀғᴇᴄᴛʟʏ ʜᴇʀᴇ!</i></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+        except RPCError as e:
+            await temp_msg.edit(f"<blockquote><b>❌ Fᴀɪʟᴇᴅ ᴛᴏ Aᴄᴛɪᴠᴀᴛᴇ Tʀᴀᴄᴋᴇʀ!</b>\n<code>{e}</code>\n\n<i>Mᴀᴋᴇ sᴜʀᴇ ᴛʜᴇ Mᴀɪɴ Bᴏᴛ ɪs ᴀɴ Aᴅᴍɪɴ ɪɴ {chat_id_str} ᴡɪᴛʜ 'Aᴅᴅ Nᴇᴡ Aᴅᴍɪɴs' Rɪɢʜᴛ.</i></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+        except ValueError:
+            await temp_msg.edit("<blockquote><b>❌ Iɴᴠᴀʟɪᴅ Cʜᴀɴɴᴇʟ ID!</b>\nIᴛ ᴍᴜsᴛ ʙᴇ ᴀ ɴᴜᴍʙᴇʀ ʟɪᴋᴇ <code>-1002589439268</code></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
             
         message.stop_propagation()
