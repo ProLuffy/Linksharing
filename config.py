@@ -11,7 +11,7 @@ API_HASH = os.environ.get("API_HASH", "94ca8a089020a2290fd29a41f18acb94")
 
 # Main
 OWNER_ID = int(os.environ.get("OWNER_ID", "5585016974"))
-PORT = os.environ.get("PORT", "8022")
+PORT = os.environ.get("PORT", "8012")
 
 # Database
 DB_URI = os.environ.get("DATABASE_URL", "mongodb+srv://probito140:umaid2008@cluster0.1utfc.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0")
