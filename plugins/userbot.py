@@ -1,6 +1,6 @@
 # +++ Modified By Yato [telegram username: @i_killed_my_clan & @ProYato] +++ 
 import asyncio
-from pyrogram import Client, filters
+from pyrogram import Client, filters, StopPropagation
 from pyrogram.types import Message, InlineKeyboardMarkup, ChatMemberUpdated, CallbackQuery, ChatPrivileges
 from pyrogram.enums import ChatMemberStatus, ParseMode, ButtonStyle
 from pyrogram.handlers import ChatMemberUpdatedHandler
@@ -111,8 +111,16 @@ async def start_ub():
         except Exception as e:
             print(f"❌ Userbot Failed to start: {e}")
 
+# 🔥 FIXED: Ab message AND callback dono pe Userbot turant trigger hoga
 @Bot.on_message(filters.all, group=-100)
-async def capture_bot(client: Bot, message: Message):
+async def capture_bot_msg(client: Bot, message: Message):
+    global MAIN_BOT
+    if not MAIN_BOT:
+        MAIN_BOT = client
+        asyncio.create_task(start_ub())
+
+@Bot.on_callback_query(filters.all, group=-100)
+async def capture_bot_cb(client: Bot, query: CallbackQuery):
     global MAIN_BOT
     if not MAIN_BOT:
         MAIN_BOT = client
@@ -144,11 +152,17 @@ async def userbot_panel(client: Bot, message: Message):
 # 🔥 INLINE CALLBACKS
 @Bot.on_callback_query(filters.regex(r"^ub_"), group=-1)
 async def ub_callbacks(client: Bot, query: CallbackQuery):
+    global USERBOT, MAIN_BOT
+    if not MAIN_BOT:
+        MAIN_BOT = client
+        asyncio.create_task(start_ub())
+        await asyncio.sleep(1) # Chota sa delay taki userbot process start ho jaye
+        
     user_id = query.from_user.id
     if user_id != OWNER_ID and not await is_admin(user_id):
-        return await query.answer("You are not authorized!", show_alert=True)
+        await query.answer("You are not authorized!", show_alert=True)
+        raise StopPropagation
         
-    global USERBOT
     data = query.data
     
     if data == "ub_add":
@@ -180,7 +194,7 @@ async def ub_callbacks(client: Bot, query: CallbackQuery):
         try: await query.answer()
         except: pass
         
-        if USERBOT:
+        if USERBOT and USERBOT.is_connected:
             try:
                 me = await USERBOT.get_me()
                 info_text = (
@@ -203,7 +217,9 @@ async def ub_callbacks(client: Bot, query: CallbackQuery):
             
     elif data == "ub_prom":
         if not USERBOT:
-            return await query.answer("❌ Add Userbot First!", show_alert=True)
+            await query.answer("❌ Add Userbot First!", show_alert=True)
+            raise StopPropagation
+            
         await query.message.delete()
         waiting_for_promote[user_id] = True
         await client.send_message(
@@ -213,6 +229,8 @@ async def ub_callbacks(client: Bot, query: CallbackQuery):
         )
         try: await query.answer()
         except: pass
+        
+    raise StopPropagation # 🔥 SAFEGUARD: Start.py ko button chori karne se rokne ke liye
 
 
 # 🛠️ SESSION RECEIVER & MANUAL TRACKER ADDER
@@ -226,7 +244,8 @@ async def native_input_receiver(client: Bot, message: Message):
         del waiting_for_session[user_id]
         
         if session_str.lower() == "cancel":
-            return await message.reply("<blockquote><b>❌ Pʀᴏᴄᴇss Cᴀɴᴄᴇʟʟᴇᴅ.</b></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+            await message.reply("<blockquote><b>❌ Pʀᴏᴄᴇss Cᴀɴᴄᴇʟʟᴇᴅ.</b></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+            raise StopPropagation
             
         temp_msg = await message.reply("<blockquote><i>🔄 Cʜᴇᴄᴋɪɴɢ sᴇssɪᴏɴ & Fɪxɪɴɢ Pᴇᴇʀ IDs...</i></blockquote>", parse_mode=ParseMode.HTML)
         try:
@@ -257,7 +276,7 @@ async def native_input_receiver(client: Bot, message: Message):
         except Exception as e:
             await temp_msg.edit(f"<blockquote><b>❌ Iɴᴠᴀʟɪᴅ Sᴇssɪᴏɴ!</b>\nEʀʀᴏʀ: <code>{e}</code></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
             
-        message.stop_propagation()
+        raise StopPropagation
 
     # 2. HANDLING ADD TRACKER INPUT
     elif waiting_for_promote.get(user_id):
@@ -265,7 +284,8 @@ async def native_input_receiver(client: Bot, message: Message):
         del waiting_for_promote[user_id]
         
         if chat_id_str.lower() == "cancel":
-            return await message.reply("<blockquote><b>❌ Pʀᴏᴄᴇss Cᴀɴᴄᴇʟʟᴇᴅ.</b></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+            await message.reply("<blockquote><b>❌ Pʀᴏᴄᴇss Cᴀɴᴄᴇʟʟᴇᴅ.</b></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+            raise StopPropagation
             
         temp_msg = await message.reply("<blockquote><i>🔄 Sᴇᴛᴛɪɴɢ ᴜᴘ Lᴇᴀᴠᴇ Tʀᴀᴄᴋᴇʀ...</i></blockquote>", parse_mode=ParseMode.HTML)
         try:
@@ -293,4 +313,4 @@ async def native_input_receiver(client: Bot, message: Message):
         except ValueError:
             await temp_msg.edit("<blockquote><b>❌ Iɴᴠᴀʟɪᴅ Cʜᴀɴɴᴇʟ ID!</b>\nIᴛ ᴍᴜsᴛ ʙᴇ ᴀ ɴᴜᴍʙᴇʀ ʟɪᴋᴇ <code>-1002589439268</code></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
             
-        message.stop_propagation()
+        raise StopPropagation
