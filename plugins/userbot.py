@@ -55,7 +55,7 @@ async def save_session(string):
 async def delete_session():
     await userbot_db.delete_one({"_id": "session"})
 
-# --- USERBOT LEAVE TRACKER ---
+# --- 🚀 USERBOT LEAVE TRACKER (Fixed & Unlocked) ---
 async def on_user_leave(client: Client, update: ChatMemberUpdated):
     if not MAIN_BOT:
         return
@@ -67,17 +67,13 @@ async def on_user_leave(client: Client, update: ChatMemberUpdated):
         return
         
     if new_member.status in [ChatMemberStatus.LEFT, ChatMemberStatus.BANNED]:
-        try:
-            me = await client.get_chat_member(chat_id, "me")
-            privs = me.privileges
-            if not (privs and privs.can_post_messages and privs.can_invite_users and privs.can_delete_messages):
-                return 
-        except Exception:
-            return
-            
         user_id = new_member.user.id
+        print(f"🚨 [TRACKER] User {new_member.user.first_name} ({user_id}) LEFT the channel {chat_id}!")
+        
+        # 1. Access remove karo
         await req_db.update_one({"user_id": user_id}, {"$pull": {"channels": chat_id}})
         
+        # 2. Main Bot se Farewell bhejo
         try:
             base64_request = await encode(str(chat_id))
             bot_me = await MAIN_BOT.get_me()
@@ -100,8 +96,9 @@ async def on_user_leave(client: Client, update: ChatMemberUpdated):
                 reply_markup=InlineKeyboardMarkup(buttons),
                 parse_mode=ParseMode.HTML
             )
-        except Exception:
-            pass
+            print(f"✅ [TRACKER] Farewell message delivered to {user_id} successfully!")
+        except Exception as e:
+            print(f"❌ [TRACKER] Failed to send message to {user_id}. Reason: {e}")
 
 # --- STARTUP ENGINE ---
 async def start_ub():
@@ -224,13 +221,9 @@ async def native_input_receiver(client: Bot, message: Message):
             await temp_ub.start()
             me = await temp_ub.get_me()
             
-            # --- 🚀 ANTI PEER_ID_INVALID FIX ---
-            # Userbot chupke se main bot ko msg bhejega taki unki pehchaan ho jaye
             bot_me = await MAIN_BOT.get_me()
-            try:
-                await temp_ub.send_message(bot_me.username, "ping")
-            except Exception:
-                pass 
+            try: await temp_ub.send_message(bot_me.username, "ping")
+            except: pass 
                 
             await temp_ub.stop()
             await save_session(session_str)
@@ -266,7 +259,6 @@ async def native_input_receiver(client: Bot, message: Message):
             ch_id = int(chat_id_str)
             me = await USERBOT.get_me()
             
-            # Ek baar aur safety ke liye ping maar dete hain
             bot_me = await MAIN_BOT.get_me()
             try: await USERBOT.send_message(bot_me.username, "ping")
             except: pass
