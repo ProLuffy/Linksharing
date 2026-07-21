@@ -5,7 +5,7 @@ from pyrogram.types import Message, InlineKeyboardMarkup, ChatMemberUpdated, Cal
 from pyrogram.enums import ChatMemberStatus, ParseMode, ButtonStyle
 from pyrogram.handlers import ChatMemberUpdatedHandler
 from pyrogram.types import InlineKeyboardButton as PyroButton
-from pyrogram.errors import MessageNotModified, RPCError
+from pyrogram.errors import MessageNotModified, RPCError, FloodWait
 
 # Imports
 from database.database import database, get_fsub_channels
@@ -55,7 +55,7 @@ async def save_session(string):
 async def delete_session():
     await userbot_db.delete_one({"_id": "session"})
 
-# --- 🚀 USERBOT LEAVE TRACKER (Fixed & Unlocked) ---
+# --- USERBOT LEAVE TRACKER ---
 async def on_user_leave(client: Client, update: ChatMemberUpdated):
     if not MAIN_BOT:
         return
@@ -70,10 +70,8 @@ async def on_user_leave(client: Client, update: ChatMemberUpdated):
         user_id = new_member.user.id
         print(f"🚨 [TRACKER] User {new_member.user.first_name} ({user_id}) LEFT the channel {chat_id}!")
         
-        # 1. Access remove karo
         await req_db.update_one({"user_id": user_id}, {"$pull": {"channels": chat_id}})
         
-        # 2. Main Bot se Farewell bhejo
         try:
             base64_request = await encode(str(chat_id))
             bot_me = await MAIN_BOT.get_me()
@@ -125,7 +123,7 @@ def get_panel_markup():
         [Button("➕ Aᴅᴅ Usᴇʀʙᴏᴛ", callback_data="ub_add", style=ButtonStyle.SUCCESS),
          Button("🗑 Rᴇᴍᴏᴠᴇ", callback_data="ub_rem", style=ButtonStyle.DANGER)],
         [Button("🎯 Aᴅᴅ Tʀᴀᴄᴋᴇʀ (Cʜᴀɴɴᴇʟ)", callback_data="ub_prom", style=ButtonStyle.PRIMARY),
-         Button("📊 Cʜᴇᴄᴋ", callback_data="ub_chk", style=ButtonStyle.PRIMARY)],
+         Button("📊 Cʜᴇᴄᴋ Sᴛᴀᴛᴜs", callback_data="ub_chk", style=ButtonStyle.PRIMARY)],
         [Button("Cʟᴏsᴇ ✖️", callback_data="close", style=ButtonStyle.DANGER)]
     ])
 
@@ -161,7 +159,8 @@ async def ub_callbacks(client: Bot, query: CallbackQuery):
             text="<blockquote><b>🔑 Sᴇɴᴅ ʏᴏᴜʀ Pʏʀᴏɢʀᴀᴍ V2 Sᴇssɪᴏɴ Sᴛʀɪɴɢ:</b>\n(Sᴇɴᴅ 'cancel' ᴛᴏ ᴀʙᴏʀᴛ)</blockquote>",
             parse_mode=ParseMode.HTML
         )
-        await query.answer()
+        try: await query.answer()
+        except: pass
             
     elif data == "ub_rem":
         if USERBOT:
@@ -169,11 +168,18 @@ async def ub_callbacks(client: Bot, query: CallbackQuery):
             except: pass
             USERBOT = None
         await delete_session()
-        await query.message.edit_text("<blockquote><b>🗑 Usᴇʀʙᴏᴛ Sᴇssɪᴏɴ Rᴇᴍᴏᴠᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
-        await query.answer()
+        try:
+            await query.message.edit_text("<blockquote><b>🗑 Usᴇʀʙᴏᴛ Sᴇssɪᴏɴ Rᴇᴍᴏᴠᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+            await query.answer("Session Removed!", show_alert=True)
+        except MessageNotModified:
+            pass
+        except Exception:
+            pass
         
     elif data == "ub_chk":
-        await query.answer()
+        try: await query.answer()
+        except: pass
+        
         if USERBOT:
             try:
                 me = await USERBOT.get_me()
@@ -183,11 +189,17 @@ async def ub_callbacks(client: Bot, query: CallbackQuery):
                     f"<b>🆔 ID:</b> <code>{me.id}</code>\n"
                     f"<b>🔗 Usᴇʀɴᴀᴍᴇ:</b> @{me.username if me.username else 'None'}</blockquote>"
                 )
-                await query.message.edit_text(info_text, reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+                try: await query.message.edit_text(info_text, reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+                except MessageNotModified: pass
+            except FloodWait as e:
+                try: await query.message.edit_text(f"<blockquote><b>⏳ Tᴇʟᴇɢʀᴀᴍ Rᴀᴛᴇ Lɪᴍɪᴛ:</b>\nPʟᴇᴀsᴇ ᴡᴀɪᴛ {e.value} sᴇᴄᴏɴᴅs ʙᴇғᴏʀᴇ ᴄʜᴇᴄᴋɪɴɢ ᴀɢᴀɪɴ.</blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+                except MessageNotModified: pass
             except Exception as e:
-                await query.message.edit_text(f"<blockquote><b>❌ Eʀʀᴏʀ:</b> Cᴏᴜʟᴅ ɴᴏᴛ ғᴇᴛᴄʜ Usᴇʀʙᴏᴛ ᴅᴀᴛᴀ. ɪᴛ ᴍɪɢʜᴛ ʙᴇ ᴏғғʟɪɴᴇ.\n<code>{e}</code></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+                try: await query.message.edit_text(f"<blockquote><b>❌ Eʀʀᴏʀ:</b> Cᴏᴜʟᴅ ɴᴏᴛ ғᴇᴛᴄʜ Usᴇʀʙᴏᴛ ᴅᴀᴛᴀ. ɪᴛ ᴍɪɢʜᴛ ʙᴇ ᴏғғʟɪɴᴇ.\n<code>{e}</code></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+                except MessageNotModified: pass
         else:
-            await query.message.edit_text("<blockquote><b>❌ Usᴇʀʙᴏᴛ ɪs Oғғʟɪɴᴇ ᴏʀ Nᴏᴛ Aᴅᴅᴇᴅ!</b></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+            try: await query.message.edit_text("<blockquote><b>❌ Usᴇʀʙᴏᴛ ɪs Oғғʟɪɴᴇ ᴏʀ Nᴏᴛ Aᴅᴅᴇᴅ!</b></blockquote>", reply_markup=get_panel_markup(), parse_mode=ParseMode.HTML)
+            except MessageNotModified: pass
             
     elif data == "ub_prom":
         if not USERBOT:
@@ -199,7 +211,8 @@ async def ub_callbacks(client: Bot, query: CallbackQuery):
             text="<blockquote><b>🎯 Sᴇɴᴅ ᴛʜᴇ Cʜᴀɴɴᴇʟ ID ᴛᴏ Aᴄᴛɪᴠᴀᴛᴇ Tʀᴀᴄᴋᴇʀ:</b>\n<i>Exᴀᴍᴘʟᴇ: <code>-1002589439268</code></i>\n(Sᴇɴᴅ 'cancel' ᴛᴏ ᴀʙᴏʀᴛ)</blockquote>",
             parse_mode=ParseMode.HTML
         )
-        await query.answer()
+        try: await query.answer()
+        except: pass
 
 
 # 🛠️ SESSION RECEIVER & MANUAL TRACKER ADDER
