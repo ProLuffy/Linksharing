@@ -96,14 +96,14 @@ Built with scalability in mind, it provides a powerful experience for admins to 
 
 Below are the required environment variables for deployment.
 
-env
+''' env
 API_ID=              # Required - Get from [https://my.telegram.org](https://my.telegram.org)
 API_HASH=            # Required - From [https://my.telegram.org](https://my.telegram.org)
 BOT_TOKEN=           # Required - Get from @BotFather
 OWNER_ID=            # Required - Your Telegram user ID
 ADMINS=              # Optional - Admin user IDs (space separated)
 DB_URL=              # Required - PostgreSQL/MongoDB connection string
-TIMEZONE=            # Optional - E.g., Asia/Kolkata (Default: UTC)
+TIMEZONE=            # Optional - E.g., Asia/Kolkata (Default: UTC) '''
 
 ⚠️ Never expose raw credentials or tokens in public repos. Use safe paste services like Pastebin.
 
