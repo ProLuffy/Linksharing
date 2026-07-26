@@ -2,8 +2,6 @@
   <img src="https://user-images.githubusercontent.com/73097560/115834477-dbab4500-a447-11eb-908a-139a6edaec5c.gif" />
 </p>
 
-
-
 <div align="center">
   <table>
     <tr>
@@ -11,45 +9,43 @@
         <img src="https://telegra.ph/file/64d61b1f3933fbc18925e-4ba9274225dadacc17.jpg" width="90px" style="border-radius: 50%;" />
       </td>
       <td>
-        <img src="https://readme-typing-svg.herokuapp.com?color=00BFFF&width=600&lines=Hey+There,+This+is+LinkShareBot+%F0%9F%A5%80+%E2%9D%97%EF%B8%8F" />
+        <img src="https://readme-typing-svg.herokuapp.com?color=00BFFF&width=600&lines=Hey+There,+This+is+ChannelPostBot+%F0%9F%A5%80+%E2%9D%97%EF%B8%8F" />
       </td>
     </tr>
   </table>
 </div>
 
-
-
 <p align="center">
-  <img src="https://komarev.com/ghpvc/?username=LinkShareBot&style=flat-square" />
+  <img src="https://komarev.com/ghpvc/?username=ChannelPostBot&style=flat-square" />
 </p>
 
 <h1 align="center">
-  <img src="https://readme-typing-svg.herokuapp.com?color=FF69B4&width=500&lines=Welcome+to+LinkShareBot;Your+Ultimate+Telegram+Link+Sharing+Bot" />
+  <img src="https://readme-typing-svg.herokuapp.com?color=FF69B4&width=500&lines=Welcome+to+PostBot;Your+Ultimate+Channel+Manager" />
 </h1>
 
 <p align="center">
-  <a href="https://t.me/LinkShareBot">
+  <a href="https://t.me/YourBotUsername">
     <img src="https://telegra.ph/file/86ee10d05289af41720e9-51ee4d6108f7131e02.jpg" width="600">
   </a>
 </p>
 
 <p align="center">
-  <a href="https://t.me/LinkShareBot"><img src="https://img.shields.io/badge/Try%20Bot-@LinkShareBot-blue?style=for-the-badge&logo=telegram"/></a>
+  <a href="https://t.me/YourBotUsername"><img src="https://img.shields.io/badge/Try%20Bot-@YourBotUsername-blue?style=for-the-badge&logo=telegram"/></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/yourusername/LinkShareBot/stargazers"><img src="https://img.shields.io/github/stars/yourusername/LinkShareBot?style=flat-square"/></a>
-  <a href="https://github.com/yourusername/LinkShareBot/network/members"><img src="https://img.shields.io/github/forks/yourusername/LinkShareBot?style=flat-square"/></a>
-  <a href="https://github.com/yourusername/LinkShareBot/issues"><img src="https://img.shields.io/github/issues/yourusername/LinkShareBot?style=flat-square"/></a>
-  <a href="https://github.com/yourusername/LinkShareBot/commits/main"><img src="https://img.shields.io/github/last-commit/yourusername/LinkShareBot?style=flat-square"/></a>
-  <a href="https://github.com/yourusername/LinkShareBot/actions"><img src="https://img.shields.io/badge/CI-Status-grey?style=flat-square"/></a>
+  <a href="https://github.com/yourusername/ChannelPostBot/stargazers"><img src="https://img.shields.io/github/stars/yourusername/ChannelPostBot?style=flat-square"/></a>
+  <a href="https://github.com/yourusername/ChannelPostBot/network/members"><img src="https://img.shields.io/github/forks/yourusername/ChannelPostBot?style=flat-square"/></a>
+  <a href="https://github.com/yourusername/ChannelPostBot/issues"><img src="https://img.shields.io/github/issues/yourusername/ChannelPostBot?style=flat-square"/></a>
+  <a href="https://github.com/yourusername/ChannelPostBot/commits/main"><img src="https://img.shields.io/github/last-commit/yourusername/ChannelPostBot?style=flat-square"/></a>
+  <a href="https://img.shields.io/badge/CI-Status-grey?style=flat-square"><img src="https://img.shields.io/badge/CI-Status-grey?style=flat-square"/></a>
 </p>
 
-## 🌟 What is LinkShareBot?
+## 🌟 What is Channel Post Bot?
 
-**LinkShareBot** is a modern Telegram bot that allows you to share and manage unlimited Telegram channel links with automatic invite link generation and management. 
+**Channel Post Bot** is an advanced, professional Telegram bot engineered to handle all your channel management and automated posting needs. 
 
-Powered by **Pyrogram**, it provides a seamless experience for users to join channels through secure, auto-expiring links. The bot includes advanced features like force subscription, bulk link generation, and request link management.
+Built with scalability in mind, it provides a powerful experience for admins to schedule posts, manage multiple networks, and execute bulk broadcasting with robust queue systems. Features include multi-media support, auto-deletion, watermarking, and comprehensive admin statistics.
 
 ## 🚀 Features
 
@@ -62,14 +58,14 @@ Powered by **Pyrogram**, it provides a seamless experience for users to join cha
 
 | 🌟 Feature                | 🔎 Description                              |
 | ------------------------- | ------------------------------------------- |
-| 📺 Unlimited Channels     | Add and manage unlimited Telegram channels  |
-| 🔗 Auto Invite Links      | Generate secure, auto-expiring invite links |
-| ⏱️ Auto Revoke            | Links automatically revoke after 5 minutes  |
-| 📦 Bulk Generation        | Generate links for multiple channels at once |
-| 📋 Pagination Support     | Navigate through large channel lists easily |
-| 🔄 Request Links          | Support for join request links              |
-| 🛡️ Force Subscription     | Require users to join specific channels     |
-| 📊 Bot Statistics         | Monitor bot usage and user statistics       |
+| 📢 Channel Management     | Add, remove, and monitor unlimited channels |
+| ⏰ Auto Post Scheduler    | Daily, weekly, monthly & custom time posting|
+| 📦 Bulk Broadcasting      | Send media/text to all channels in one click|
+| 📂 Universal Media        | Text, Photo, Video, GIF, Audio, Document    |
+| 🔒 Post Settings          | Pin, Auto-Delete, Silent Post, Protect Content|
+| 🔄 Robust Queue System    | Delay between posts, auto-retry on failure  |
+| ⚙️ Automation Tools      | Auto-caption, Auto-hashtag, URL shortener   |
+| 📊 Admin Dashboard        | Real-time logs, stats, and storage usage    |
 
 </td>
 </tr>
@@ -77,149 +73,93 @@ Powered by **Pyrogram**, it provides a seamless experience for users to join cha
 
 ## 🛠️ Commands
 
-### Channel & Link Management (Owner/Admins)
-- <b>`/addch <channel_id>`</b> — Add a channel to the bot (admin only)
-- <b>`/delch <channel_id>`</b> — Remove a channel from the bot (admin only)
-- <b>`/channels`</b> — Show all connected channels as buttons (paginated)
-- <b>`/reqlink`</b> — Show all request links for channels (paginated)
-- <b>`/links`</b> — Show all channel links as text (paginated)
-- <b>`/bulklink <id1> <id2> ...`</b> — Generate links for multiple channel IDs at once
-- <b>`/channels`</b> — Show all connected channel IDs and names (paginated, with next/prev buttons and auto-deleting "please wait..." status)
+### 📝 Post & Schedule Management
+- <b>`/schedule`</b> — Schedule a new post
+- <b>`/bulkpost`</b> — Start bulk broadcasting to all networks
+- <b>`/queue`</b> — Check the current active posting queue
+- <b>`/broadcast`</b> — Send a broadcast to bot users
 
-- <b>`/reqtime`</b> — Set the auto-approve request timer duration.
-- <b>`/reqmode`</b> — Toggle auto request approval mode (ON/OFF).
-- <b>`/approveon`</b> — Enable auto request approval for a specific channel.
-- <b>`/approveoff`</b> — Disable auto request approval for a specific channel.
-- <b>`/approveall`</b> — Approve all pending join requests in a channel using userbot (make sure to fill your session string in `approve.py`).
+### 📢 Channel Management (Admins)
+- <b>`/addchannel`</b> — Connect a new channel to the bot
+- <b>`/removechannel`</b> — Disconnect a channel
+- <b>`/channels`</b> — List all connected channels and their details
+- <b>`/settings`</b> — Configure post settings (auto-delete, notifications)
 
-### Admin Commands
-- <b>`/stats`</b> — Show bot stats (owner only)
-- <b>`/status`</b> — Show bot status (admins)
-- <b>`/broadcast`</b> — Broadcast a message to all users (admins)
-- <b>`/cleanup`</b> — Remove inactive users from database (admins)
+### 🎛️ Admin Commands (Owner)
+- <b>`/start`</b> — Initialize the bot
+- <b>`/admins`</b> — Manage bot administrators and permissions
+- <b>`/logs`</b> — View success/failure posting logs
+- <b>`/stats`</b> — Show bot performance and uptime statistics
+- <b>`/cancel`</b> — Cancel any current ongoing operation
 
 ## 🔑 Environment Variables
 
-Below are the required and optional environment variables for deployment.
+Below are the required environment variables for deployment.
 
-```env
-API_ID=              # Required - Get from https://my.telegram.org
-API_HASH=            # Required - From https://my.telegram.org
-TG_BOT_TOKEN=        # Required - Get from @BotFather
+env
+API_ID=              # Required - Get from [https://my.telegram.org](https://my.telegram.org)
+API_HASH=            # Required - From [https://my.telegram.org](https://my.telegram.org)
+BOT_TOKEN=           # Required - Get from @BotFather
 OWNER_ID=            # Required - Your Telegram user ID
-ADMINS=              # Required - Admin user IDs (space separated)
-DB_URL=              # Required - MongoDB connection string
-DB_NAME=             # Optional - MongoDB database name (default: LinkShareBot)
-DATABASE_CHANNEL=    # Required - Private channel ID for link storage
-```
+ADMINS=              # Optional - Admin user IDs (space separated)
+DB_URL=              # Required - PostgreSQL/MongoDB connection string
+TIMEZONE=            # Optional - E.g., Asia/Kolkata (Default: UTC)
 
-⚠️ **Never expose raw credentials or tokens in public repos.** Use safe paste services like [Pastebin](https://pastebin.com) or [Batbin](https://batbin.me).
-
-## 
+⚠️ Never expose raw credentials or tokens in public repos. Use safe paste services like Pastebin.
 
 <details>
-  <summary><b>Where do I get each key?</b></summary>
+<summary><b>Where do I get each key?</b></summary>
 
 
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Where to Get It</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>API_ID</code> & <code>API_HASH</code></td>
+<td><a href="https://my.telegram.org" target="_blank">my.telegram.org</a></td>
+<td>Needed for the core client connection.</td>
+</tr>
+<tr>
+<td><code>BOT_TOKEN</code></td>
+<td><a href="https://t.me/BotFather" target="_blank">@BotFather</a></td>
+<td>Keep private. Used to authenticate the bot.</td>
+</tr>
+<tr>
+<td><code>OWNER_ID</code></td>
+<td><b>@userinfobot</b> or <b>@getmyid_bot</b></td>
+<td>Required for owner-only commands.</td>
+</tr>
+<tr>
+<td><code>DB_URL</code></td>
+<td><a href="https://www.mongodb.com/" target="_blank">MongoDB</a> / Supabase</td>
+<td>Required for saving scheduled posts and channel data.</td>
+</tr>
+</tbody>
+</table>
 
-  <br/>
 
-  <table>
-    <thead>
-      <tr>
-        <th>Key</th>
-        <th>Where to Get It</th>
-        <th>Steps</th>
-        <th>Notes</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td><code>API_ID</code> &amp; <code>API_HASH</code></td>
-        <td><a href="https://my.telegram.org" target="_blank">my.telegram.org</a> → <i>API Development Tools</i></td>
-        <td>
-          1) Log in with Telegram →
-          2) Open <b>API Development Tools</b> →
-          3) Create app →
-          4) Copy values
-        </td>
-        <td>Keep these private. Needed by both userbot &amp; bot client.</td>
-      </tr>
-      <tr>
-        <td><code>TG_BOT_TOKEN</code></td>
-        <td><a href="https://t.me/BotFather" target="_blank">@BotFather</a></td>
-        <td>
-          1) <b>/newbot</b> →
-          2) Set name &amp; username →
-          3) Copy the token
-        </td>
-        <td>Rotate if leaked. Store in <code>.env</code>.</td>
-      </tr>
-      <tr>
-        <td><code>OWNER_ID</code></td>
-        <td>Telegram <b>Profile</b> you own</td>
-        <td>
-          1) Use <b>@userinfobot</b> or <b>@getmyid_bot</b> →
-          2) Send any message to get your ID →
-          3) Copy the number
-        </td>
-        <td>Must be a single number (yours).</td>
-      </tr>
-      <tr>
-        <td><code>ADMINS</code></td>
-        <td>Telegram <b>Profiles</b> of admins</td>
-        <td>
-          1) Get IDs via <b>@userinfobot</b> →
-          2) Add multiple IDs space-separated →
-          3) Include OWNER_ID if needed
-        </td>
-        <td>Space-separated list of admin IDs.</td>
-      </tr>
-      <tr>
-        <td><code>DB_URL</code></td>
-        <td><a href="https://www.mongodb.com/atlas/database" target="_blank">MongoDB Atlas</a></td>
-        <td>
-          1) Create free cluster →
-          2) Add database user &amp; IP allowlist →
-          3) Copy connection string (<code>mongodb+srv://...</code>)
-        </td>
-        <td>Required for persistence (channels, users, etc.).</td>
-      </tr>
-      <tr>
-        <td><code>DATABASE_CHANNEL</code></td>
-        <td>Telegram <b>Channel</b> you own</td>
-        <td>
-          1) Create private channel →
-          2) Add your bot as admin →
-          3) Get ID via <code>@userinfobot</code> or <code>@getmyid_bot</code>
-        </td>
-        <td>Private channel for link storage.</td>
-      </tr>
-    </tbody>
-  </table>
-
-  <br/>
 </details>
 
-## 
-
-### ☕ VPS Setup Guide
-
+☕ VPS Setup Guide (Ubuntu/Debian)
 <img src="https://img.shields.io/badge/Show%20/Hide-VPS%20Steps-0ea5e9?style=for-the-badge" alt="Toggle VPS Steps"/>
 <div align="left">
-  <details>
-
-```bash
-🎵 Deploy LinkShareBot on VPS
+<details>
+🎵 Deploy PostBot on VPS
 
 # Step 1: Update & Install Dependencies
 sudo apt update && sudo apt upgrade -y
-sudo apt install -y git curl python3-pip python3-venv ffmpeg unzip tmux
+sudo apt install -y git curl python3-pip python3-venv tmux
 
 # Step 2: Clone & Setup
-git clone https://github.com/yourusername/LinkShareBot
-cd LinkShareBot
-tmux new -s LinkShareBot
+git clone [https://github.com/yourusername/professional-telegram-post-bot.git](https://github.com/yourusername/professional-telegram-post-bot.git)
+cd professional-telegram-post-bot
+tmux new -s postbot
 
 # Inside tmux:
 python3 -m venv venv
@@ -233,78 +173,52 @@ nano .env
 python3 main.py
 
 ### Useful Commands
-tmux detach                      # Use Ctrl+B, then D
-tmux attach-session -t LinkShareBot       # Reattach session
-tmux kill-session -t LinkShareBot         # Kill bot session
-rm -rf LinkShareBot                # Uninstall bot
-```
+tmux detach                      # Use Ctrl+B, then D (Leaves bot running in background)
+tmux attach-session -t postbot   # Reattach to check logs
+tmux kill-session -t postbot     # Stop the bot
 
-  </details>
+</details>
 </div>
 
-## 
-
-### 🐳 Docker Deployment
-
+🐳 Docker Deployment
 <img src="https://img.shields.io/badge/Show%20/Hide-Docker%20Steps-10b981?style=for-the-badge" alt="Toggle Docker Steps"/>
-
 <div align="left">
-  <details>
-
-```bash
+<details>
 ### Step 1: Clone Repo
-git clone https://github.com/yourusername/LinkShareBot
-cd LinkShareBot
+git clone [https://github.com/yourusername/professional-telegram-post-bot.git](https://github.com/yourusername/professional-telegram-post-bot.git)
+cd professional-telegram-post-bot
 
-### Step 2: Create .env File
+### Step 2: Setup Environment
 nano .env
-# Paste your environment variables here and save (Ctrl+O, Enter, Ctrl+X)
 
-### Step 3: Build Image
-docker build -t linksharebot .
+### Step 3: Use Docker Compose
+docker-compose up -d --build
 
-### Step 4: Run Container
-docker run -d --name linkshare --env-file .env --restart unless-stopped linksharebot
+### Step 4: Manage Container
+docker-compose logs -f           # View real-time logs
+docker-compose stop              # Stop the bot
+docker-compose start             # Start the bot
+docker-compose down              # Remove containers entirely
 
-### Step 5: Manage Container
-docker logs -f linkshare        # View logs (Ctrl+C to exit)
-docker stop linkshare           # Stop container
-docker start linkshare          # Start again
-docker rm -f linkshare          # Remove container
-docker rmi linksharebot         # Remove image
-```
-
-  </details>
+</details>
 </div>
 
-## 
-
-### ☁️ Quick Deploy
-
-| Platform                | Deploy Link                                                                                                                                                                                               |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 🌍 **Heroku Deploy**    | <a href="http://dashboard.heroku.com/new?template=https://github.com/codeflix-bots/LinkShareBot"><img src="https://img.shields.io/badge/Deploy%20to-Heroku-purple?style=for-the-badge&logo=heroku"/></a> |
-
-
-## 💬 Community & Support
-
+☁️ Quick Deploy
+| Platform | Deploy Link |
+|---|---|
+| 🌍 Heroku Deploy | <a href="http://dashboard.heroku.com/new?template=https://github.com/codeflix-bots/ChannelPostBot"><img src="https://img.shields.io/badge/Deploy%20to-Heroku-purple?style=for-the-badge&logo=heroku"/></a> |
+| 🚂 Railway Deploy | <a href="https://railway.app/new"><img src="https://img.shields.io/badge/Deploy%20to-Railway-black?style=for-the-badge&logo=railway"/></a> |
+| ☁️ Render Deploy | <a href="https://render.com/deploy"><img src="https://img.shields.io/badge/Deploy%20to-Render-46E3B7?style=for-the-badge&logo=render"/></a> |
+💬 Community & Support
 <p align="center">
-  <a href="https://t.me/codeflixsupport">
-    <img src="https://img.shields.io/badge/Support_Group-Telegram-0088cc?style=for-the-badge&logo=telegram&logoColor=white" />
-  </a>
-  <a href="https://t.me/codeflix_bots">
-    <img src="https://img.shields.io/badge/Updates_Channel-Telegram-6A5ACD?style=for-the-badge&logo=telegram&logoColor=white" />
-  </a>
-  <a href="https://t.me/proyato">
-    <img src="https://img.shields.io/badge/Contact_Owner-Telegram-4CAF50?style=for-the-badge&logo=telegram&logoColor=white" />
-  </a>
-  <a href="mailto:proyato.com">
-    <img src="https://img.shields.io/badge/Contact-Email-0078D4?style=for-the-badge&logo=gmail&logoColor=white" />
-  </a>
+<a href="https://t.me/codeflixsupport">
+<img src="https://img.shields.io/badge/Support_Group-Telegram-0088cc?style=for-the-badge&logo=telegram&logoColor=white" />
+</a>
+<a href="https://t.me/codeflix_bots">
+<img src="https://img.shields.io/badge/Updates_Channel-Telegram-6A5ACD?style=for-the-badge&logo=telegram&logoColor=white" />
+</a>
 </p>
 
-## 
+🔖 Credits
+ * <b> ᴄʀᴀғᴛᴇᴅ ᴡɪᴛʜ ᴘᴀssɪᴏɴ ʙʏ ᴏʙɪᴛᴏ & ᴄᴏᴅᴇғʟɪx </b>
 
-### 🔖 Credits
-
-* <b> *ᴄʀᴀғᴛᴇᴅ ᴡɪᴛʜ ᴘᴀssɪᴏɴ ʙʏ <a href="https://github.com/proyato">ʏᴀᴛᴏ</a>* </b>
