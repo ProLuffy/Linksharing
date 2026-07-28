@@ -9,22 +9,32 @@ from pyrogram.enums import ParseMode
 # Dictionary to track user sessions and their received photos
 IMG_SESSIONS = {}
 
-# 🛠️ HELPER FUNCTION: Uploads image to Graph.org
+# 🛠️ HELPER FUNCTION: Uploads image to Graph.org (With Browser Spoofing)
 async def upload_to_graph(file_path):
     try:
-        async with aiohttp.ClientSession() as session:
+        # 🛑 FIX: Spoofing a real browser so the server doesn't block the VPS
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36",
+            "Referer": "https://telegra.ph/"
+        }
+        
+        async with aiohttp.ClientSession(headers=headers) as session:
             with open(file_path, 'rb') as f:
                 form = aiohttp.FormData()
                 form.add_field('file', f, filename=os.path.basename(file_path))
                 
-                # Using telegra.ph endpoint as it routes to the same server but is often more stable
                 async with session.post('https://telegra.ph/upload', data=form) as response:
                     if response.status == 200:
                         json_resp = await response.json()
                         if isinstance(json_resp, list) and 'src' in json_resp[0]:
                             return f"https://graph.org{json_resp[0]['src']}"
+                    else:
+                        error_text = await response.text()
+                        print(f"❌ [Server Error] Status: {response.status}, Response: {error_text}")
+                        
     except Exception as e:
-        print(f"Graph Upload Error: {e}")
+        print(f"❌ [Python Error] Graph Upload Error: {e}")
+        
     return None
 
 # --- 1️⃣ BATCH MODE START ---
