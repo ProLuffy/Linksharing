@@ -1,6 +1,14 @@
+import asyncio
 from pyrogram import Client, filters
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery, Message
 from pyrogram.enums import ParseMode
+from pyrogram.errors import FloodWait, PeerIdInvalid, UserIsBlocked, InputUserDeactivated
+from database.database import get_all_users 
+from helper_func import is_admin
+from config import OWNER_ID
+
+# --- GLOBAL BROADCAST CONTROLLER ---
+BROADCAST_RUNNING = False
 
 # --- CONSTANTS & TEXTS ---
 START_TEXT = """
@@ -72,22 +80,20 @@ def create_post_markup(notif=True, protect=False):
          InlineKeyboardButton("✖️ Close", callback_data="close")]
     ])
 
-def post_actions_markup():
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("🚀 Send Post", callback_data="send_post")],
-        [InlineKeyboardButton("🚀 Send to Multiple Channels", callback_data="send_multi_post")],
-        [InlineKeyboardButton("🕒 Schedule Post", callback_data="schedule_post"), 
-         InlineKeyboardButton("🗑 Schedule Delete", callback_data="schedule_del")],
-        [InlineKeyboardButton("📌 Pin Post", callback_data="pin_post"), 
-         InlineKeyboardButton("💬 Reply Post", callback_data="reply_post")],
-        [InlineKeyboardButton("💾 Save Draft", callback_data="save_draft")],
-        [InlineKeyboardButton("⬅️ Back", callback_data="create_post"), 
-         InlineKeyboardButton("✖️ Close", callback_data="close")]
-    ])
+# --- 🛑 ADMIN AUTHENTICATION CHECK ---
+async def check_admin(user_id):
+    # Dummy check: Replace OWNER_ID and is_admin with your actual config/DB imports
+    # if user_id == OWNER_ID or await is_admin(user_id):
+    #     return True
+    # return False
+    return True # REMOVE THIS LINE and uncomment above in production
 
 # --- COMMAND HANDLERS ---
 @Client.on_message(filters.command("start") & filters.private)
 async def start_command(client: Client, message: Message):
+    if not await check_admin(message.from_user.id):
+        return
+        
     await message.reply_text(
         text=START_TEXT,
         reply_markup=start_markup(),
@@ -97,6 +103,9 @@ async def start_command(client: Client, message: Message):
 
 @Client.on_message(filters.command("help") & filters.private)
 async def help_command(client: Client, message: Message):
+    if not await check_admin(message.from_user.id):
+        return
+        
     bot = await client.get_me()
     await message.reply_text(
         text=HELP_TEXT.format(bot_username=bot.username),
@@ -104,21 +113,116 @@ async def help_command(client: Client, message: Message):
         parse_mode=ParseMode.HTML
     )
 
+# --- 🚀 BROADCAST SYSTEM ---
+async def process_broadcast(client: Client, message: Message, b_type: str, delete_time: int = 0):
+    global BROADCAST_RUNNING
+    BROADCAST_RUNNING = True
+    
+    # users = await get_all_users() # DUMMY: Fetch users from your DB here
+    users = [{"_id": message.from_user.id}] # Test array, replace with actual DB call
+    total = len(users)
+    success = 0
+    failed = 0
+    
+    status_msg = await message.reply(f"<blockquote><i>🔄 Broadcast Started... (0/{total})</i></blockquote>", parse_mode=ParseMode.HTML)
+    
+    for i, user in enumerate(users):
+        if not BROADCAST_RUNNING:
+            await status_msg.reply("<blockquote><b>🛑 Broadcast Cancelled by Admin!</b></blockquote>", parse_mode=ParseMode.HTML)
+            break
+            
+        user_id = user["_id"]
+        try:
+            sent_msg = None
+            if b_type == "forward":
+                sent_msg = await message.reply_to_message.forward(user_id)
+            else:
+                sent_msg = await message.reply_to_message.copy(user_id)
+                
+            if b_type == "pin":
+                try: await sent_msg.pin(both_sides=True)
+                except: pass
+                
+            if b_type == "delete" and delete_time > 0:
+                # Schedule deletion asynchronously so loop doesn't pause
+                async def auto_delete(m, t):
+                    await asyncio.sleep(t)
+                    try: await m.delete()
+                    except: pass
+                asyncio.create_task(auto_delete(sent_msg, delete_time))
+                
+            success += 1
+            
+        except FloodWait as e:
+            await asyncio.sleep(e.value + 1)
+        except (PeerIdInvalid, UserIsBlocked, InputUserDeactivated):
+            failed += 1 # Optional: Remove user from DB here
+        except Exception:
+            failed += 1
+            
+        if (i + 1) % 20 == 0:
+            try: await status_msg.edit(f"<blockquote><i>🔄 Broadcasting... ({i+1}/{total})</i></blockquote>", parse_mode=ParseMode.HTML)
+            except: pass
+            
+        await asyncio.sleep(0.1) # Safety delay
+        
+    BROADCAST_RUNNING = False
+    await status_msg.edit(f"<blockquote><b>✅ Broadcast Completed!</b>\n\nTotal: {total}\nSuccess: {success}\nFailed: {failed}</blockquote>", parse_mode=ParseMode.HTML)
+
+@Client.on_message(filters.command(["broadcast", "fcast", "pbroadcast", "dbroadcast"]) & filters.private)
+async def broadcast_handler(client: Client, message: Message):
+    if not await check_admin(message.from_user.id):
+        return
+        
+    if not message.reply_to_message:
+        return await message.reply("<blockquote><b>❌ Reply to a message to broadcast!</b></blockquote>", parse_mode=ParseMode.HTML)
+        
+    global BROADCAST_RUNNING
+    if BROADCAST_RUNNING:
+        return await message.reply("<blockquote><b>⚠️ A broadcast is already running!</b> Use /bcancel to stop it.</blockquote>", parse_mode=ParseMode.HTML)
+
+    cmd = message.command[0].lower()
+    
+    if cmd == "broadcast":
+        asyncio.create_task(process_broadcast(client, message, "copy"))
+    elif cmd == "fcast":
+        asyncio.create_task(process_broadcast(client, message, "forward"))
+    elif cmd == "pbroadcast":
+        asyncio.create_task(process_broadcast(client, message, "pin"))
+    elif cmd == "dbroadcast":
+        try:
+            delete_time = int(message.command[1]) * 60 # Convert minutes to seconds
+            asyncio.create_task(process_broadcast(client, message, "delete", delete_time))
+        except (IndexError, ValueError):
+            await message.reply("<blockquote><b>❌ Invalid Format!</b>\nUse: <code>/dbroadcast [time_in_minutes]</code> (Reply to message)</blockquote>", parse_mode=ParseMode.HTML)
+
+@Client.on_message(filters.command("bcancel") & filters.private)
+async def cancel_broadcast(client: Client, message: Message):
+    if not await check_admin(message.from_user.id):
+        return
+        
+    global BROADCAST_RUNNING
+    if not BROADCAST_RUNNING:
+        return await message.reply("<blockquote><b>ℹ️ No broadcast is currently running.</b></blockquote>", parse_mode=ParseMode.HTML)
+        
+    BROADCAST_RUNNING = False
+    await message.reply("<blockquote><b>🛑 Broadcast cancellation initiated. It will stop in a few seconds.</b></blockquote>", parse_mode=ParseMode.HTML)
+
 # --- CALLBACK QUERIES (NAVIGATION) ---
 @Client.on_callback_query()
 async def callback_handler(client: Client, query: CallbackQuery):
+    if not await check_admin(query.from_user.id):
+        return await query.answer("You are not an Admin!", show_alert=True)
+        
     data = query.data
     bot = await client.get_me()
 
-    # Close Menu
     if data == "close":
         await query.message.delete()
 
-    # Start Menu
     elif data == "start_menu":
         await query.message.edit_text(START_TEXT, reply_markup=start_markup(), disable_web_page_preview=True)
 
-    # Help Menu
     elif data == "help_menu":
         markup = InlineKeyboardMarkup([
             [InlineKeyboardButton("➕ Add Channel", callback_data="add_channel")],
@@ -126,7 +230,6 @@ async def callback_handler(client: Client, query: CallbackQuery):
         ])
         await query.message.edit_text(HELP_TEXT.format(bot_username=bot.username), reply_markup=markup)
 
-    # Add Channel Guide
     elif data == "add_channel":
         markup = InlineKeyboardMarkup([
             [InlineKeyboardButton("➕ Add Bot to Channel", url=f"t.me/{bot.username}?startchannel=true")],
@@ -134,20 +237,17 @@ async def callback_handler(client: Client, query: CallbackQuery):
         ])
         await query.message.edit_text(HELP_TEXT.format(bot_username=bot.username), reply_markup=markup)
 
-    # Create Post (Settings Menu)
     elif data == "create_post":
         await query.message.edit_text(CREATE_POST_TEXT, reply_markup=create_post_markup(notif=True, protect=False))
 
-    # Toggling Notifications & Protection
     elif data.startswith("cp_toggle_notif_"):
         current_state = data.split("_")[-1] == "True"
-        await query.message.edit_reply_markup(create_post_markup(notif=not current_state, protect=True)) # State logic needs DB hook here
+        await query.message.edit_reply_markup(create_post_markup(notif=not current_state, protect=True)) 
 
     elif data.startswith("cp_toggle_protect_"):
         current_state = data.split("_")[-1] == "True"
-        await query.message.edit_reply_markup(create_post_markup(notif=True, protect=not current_state)) # State logic needs DB hook here
+        await query.message.edit_reply_markup(create_post_markup(notif=True, protect=not current_state)) 
 
-    # Next Step: Ask for Media/Post Content
     elif data == "cp_next":
         next_text = """
 <b>Send the post message or media</b>
@@ -155,10 +255,8 @@ Allowed media: photos, videos, albums, files, stickers, GIFs, audio, voice messa
 
 💡 To attach a media under the post, send it here.
 """
-        # Here you would trigger a database state to wait for user input (FSM)
         await query.message.edit_text(next_text, reply_markup=back_close_markup("create_post"))
 
-    # Settings Menu
     elif data == "settings":
         settings_text = "<b>⚙️ Settings</b>\n\nConfigure your favourite buttons and default reactions here."
         markup = InlineKeyboardMarkup([
@@ -168,7 +266,6 @@ Allowed media: photos, videos, albums, files, stickers, GIFs, audio, voice messa
         ])
         await query.message.edit_text(settings_text, reply_markup=markup)
 
-    # Fallback Answer
     else:
         await query.answer("This module is under development for the client!", show_alert=True)
         
