@@ -6,9 +6,10 @@ from pyrogram.types import (
 from pyrogram.enums import ChatMemberStatus, ParseMode
 from database.database import save_channel, delete_channel, get_channels
 from helper_func import is_owner_or_admin
+from config import DATABASE_CHANNEL # Tera log channel ID yahan se aayega
 
 # ==========================================
-# 1️⃣ CHANNEL MANAGEMENT SYSTEM
+# 1️⃣ CHANNEL MANAGEMENT SYSTEM & LOGGING
 # ==========================================
 
 # --- AUTO CHANNEL DETECTOR ---
@@ -22,16 +23,59 @@ async def channel_tracker(client: Client, update: ChatMemberUpdated):
         chat_id = update.chat.id
         chat_title = update.chat.title
         
+        # Jisne bot ko add kiya (Adder Details)
+        adder = update.from_user
+        adder_mention = adder.mention if adder else "Unknown User"
+        adder_id = adder.id if adder else "Unknown ID"
+        
         # If Bot is promoted to Admin
         if new_member.status == ChatMemberStatus.ADMINISTRATOR:
             success = await save_channel(chat_id)
             if success:
                 print(f"✅ [CHANNEL ADDED] Bot added to {chat_title} ({chat_id})")
                 
+                # --- LOG CHANNEL SYSTEM ---
+                try:
+                    # Link generate/fetch karna (Public username ya Private invite link)
+                    if update.chat.username:
+                        chat_link = f"https://t.me/{update.chat.username}"
+                    else:
+                        chat_link = await client.export_chat_invite_link(chat_id)
+                        
+                    log_text = (
+                        "<b>✅ Bᴏᴛ Aᴅᴅᴇᴅ As Aᴅᴍɪɴ ɪɴ Nᴇᴡ Cʜᴀɴɴᴇʟ!</b>\n\n"
+                        f"<b>📣 Cʜᴀɴɴᴇʟ:</b> {chat_title}\n"
+                        f"<b>🆔 ID:</b> <code>{chat_id}</code>\n"
+                        f"<b>🔗 Lɪɴᴋ:</b> {chat_link}\n\n"
+                        f"<b>👤 Aᴅᴅᴇᴅ Bʏ:</b> {adder_mention} (<code>{adder_id}</code>)"
+                    )
+                    
+                    # DATABASE_CHANNEL me log send karna
+                    await client.send_message(
+                        chat_id=DATABASE_CHANNEL,
+                        text=log_text,
+                        parse_mode=ParseMode.HTML,
+                        disable_web_page_preview=True
+                    )
+                except Exception as e:
+                    print(f"❌ Log Message Send Error: {e}")
+                
         # If Bot is removed or kicked
         elif new_member.status in [ChatMemberStatus.LEFT, ChatMemberStatus.BANNED]:
             await delete_channel(chat_id)
             print(f"❌ [CHANNEL REMOVED] Bot removed from {chat_title} ({chat_id})")
+            
+            # --- REMOVAL LOG ---
+            try:
+                remove_log = (
+                    "<b>❌ Bᴏᴛ Rᴇᴍᴏᴠᴇᴅ Fʀᴏᴍ Cʜᴀɴɴᴇʟ!</b>\n\n"
+                    f"<b>📣 Cʜᴀɴɴᴇʟ:</b> {chat_title}\n"
+                    f"<b>🆔 ID:</b> <code>{chat_id}</code>\n"
+                    f"<b>👤 Rᴇᴍᴏᴠᴇᴅ Bʏ:</b> {adder_mention} (<code>{adder_id}</code>)"
+                )
+                await client.send_message(DATABASE_CHANNEL, remove_log, parse_mode=ParseMode.HTML)
+            except Exception:
+                pass
 
 # --- MANUAL COMMAND TO LIST CHANNELS ---
 @Client.on_message(filters.command("channels") & filters.private & is_owner_or_admin)
@@ -57,7 +101,6 @@ async def list_channels(client: Client, message: Message):
 # ==========================================
 
 # --- MEMORY STATES FOR POST CREATION ---
-# Format: { user_id: {"state": "waiting_for_post", "message_obj": msg, "buttons": markup_obj} }
 POST_STATE = {}
 
 def post_actions_markup():
@@ -92,7 +135,6 @@ Allowed media: photos, videos, albums, files, stickers, GIFs, audio, voice messa
 async def catch_post_content(client: Client, message: Message):
     user_id = message.from_user.id
     
-    # If user is not in creation mode, ignore
     if user_id not in POST_STATE:
         return
         
@@ -150,3 +192,4 @@ Send a message structured as follows:
             parse_mode=ParseMode.HTML
         )
         message.stop_propagation()
+        
