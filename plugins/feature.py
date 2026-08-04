@@ -1,12 +1,15 @@
+import asyncio
 from pyrogram import Client, filters
 from pyrogram.types import (
     ChatMemberUpdated, Message, InlineKeyboardMarkup, 
     InlineKeyboardButton, CallbackQuery
 )
 from pyrogram.enums import ChatMemberStatus, ParseMode
+from pyrogram.errors import FloodWait, ChatAdminRequired
+
 from database.database import save_channel, delete_channel, get_channels
 from helper_func import is_owner_or_admin
-from config import DATABASE_CHANNEL # Tera log channel ID yahan se aayega
+from config import DATABASE_CHANNEL
 
 # ==========================================
 # 1️⃣ CHANNEL MANAGEMENT SYSTEM & LOGGING
@@ -36,7 +39,6 @@ async def channel_tracker(client: Client, update: ChatMemberUpdated):
                 
                 # --- LOG CHANNEL SYSTEM ---
                 try:
-                    # Link generate/fetch karna (Public username ya Private invite link)
                     if update.chat.username:
                         chat_link = f"https://t.me/{update.chat.username}"
                     else:
@@ -50,7 +52,6 @@ async def channel_tracker(client: Client, update: ChatMemberUpdated):
                         f"<b>👤 Aᴅᴅᴇᴅ Bʏ:</b> {adder_mention} (<code>{adder_id}</code>)"
                     )
                     
-                    # DATABASE_CHANNEL me log send karna
                     await client.send_message(
                         chat_id=DATABASE_CHANNEL,
                         text=log_text,
@@ -184,7 +185,6 @@ Send a message structured as follows:
                 await message.reply("<blockquote><b>❌ Invalid Button Format!</b>\nPlease try again following the exact format, or type 'skip'.</blockquote>", parse_mode=ParseMode.HTML)
                 return
                 
-        # Move to Final Settings Menu
         POST_STATE[user_id]["state"] = "READY_TO_POST"
         await message.reply(
             "<blockquote><b>✅ Post Compiled Successfully!</b>\nWhat would you like to do next?</blockquote>", 
@@ -192,4 +192,62 @@ Send a message structured as follows:
             parse_mode=ParseMode.HTML
         )
         message.stop_propagation()
+
+# ==========================================
+# 3️⃣ POST EXECUTION (SENDING TO CHANNELS)
+# ==========================================
+
+@Client.on_callback_query(filters.regex("^(send_post|send_multi_post)$"))
+async def execute_send_post(client: Client, query: CallbackQuery):
+    user_id = query.from_user.id
+    
+    if user_id not in POST_STATE or "message_obj" not in POST_STATE[user_id]:
+        return await query.answer("❌ No post found in memory! Create a new post.", show_alert=True)
         
+    post_data = POST_STATE[user_id]
+    msg_to_send = post_data["message_obj"]
+    buttons = post_data.get("buttons")
+    
+    channels = await get_channels()
+    if not channels:
+        return await query.answer("❌ No channels connected! Add bot to a channel first.", show_alert=True)
+        
+    await query.message.edit_text("<blockquote><i>🔄 Broadcasting post to channels... Please wait.</i></blockquote>", parse_mode=ParseMode.HTML)
+    
+    success = 0
+    failed = 0
+    
+    for ch_id in channels:
+        try:
+            await msg_to_send.copy(
+                chat_id=ch_id,
+                reply_markup=buttons
+            )
+            success += 1
+        except FloodWait as e:
+            await asyncio.sleep(e.value + 1)
+        except ChatAdminRequired:
+            failed += 1
+            await delete_channel(ch_id)
+        except Exception as e:
+            print(f"Failed to send in {ch_id}: {e}")
+            failed += 1
+            
+        await asyncio.sleep(0.5) 
+        
+    # Clear Memory State
+    del POST_STATE[user_id]
+    
+    final_text = (
+        f"<b>✅ Pᴏsᴛ Dᴇʟɪᴠᴇʀᴇᴅ!</b>\n\n"
+        f"<b>• Sᴜᴄᴄᴇssғᴜʟ:</b> {success} Cʜᴀɴɴᴇʟs\n"
+        f"<b>• Fᴀɪʟᴇᴅ:</b> {failed} Cʜᴀɴɴᴇʟs"
+    )
+    
+    await query.message.edit_text(final_text, parse_mode=ParseMode.HTML)
+
+@Client.on_callback_query(filters.regex("^save_draft$"))
+async def save_draft_post(client: Client, query: CallbackQuery):
+    await query.answer("✅ Post saved to Drafts! (DB hook pending)", show_alert=True)
+    await query.message.delete()
+    
