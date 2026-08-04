@@ -1,0 +1,152 @@
+from pyrogram import Client, filters
+from pyrogram.types import (
+    ChatMemberUpdated, Message, InlineKeyboardMarkup, 
+    InlineKeyboardButton, CallbackQuery
+)
+from pyrogram.enums import ChatMemberStatus, ParseMode
+from database.database import save_channel, delete_channel, get_channels
+from helper_func import is_owner_or_admin
+
+# ==========================================
+# 1️⃣ CHANNEL MANAGEMENT SYSTEM
+# ==========================================
+
+# --- AUTO CHANNEL DETECTOR ---
+@Client.on_chat_member_updated(filters.channel)
+async def channel_tracker(client: Client, update: ChatMemberUpdated):
+    bot = await client.get_me()
+    
+    # Check if the update is about our bot
+    new_member = update.new_chat_member
+    if new_member and new_member.user.id == bot.id:
+        chat_id = update.chat.id
+        chat_title = update.chat.title
+        
+        # If Bot is promoted to Admin
+        if new_member.status == ChatMemberStatus.ADMINISTRATOR:
+            success = await save_channel(chat_id)
+            if success:
+                print(f"✅ [CHANNEL ADDED] Bot added to {chat_title} ({chat_id})")
+                
+        # If Bot is removed or kicked
+        elif new_member.status in [ChatMemberStatus.LEFT, ChatMemberStatus.BANNED]:
+            await delete_channel(chat_id)
+            print(f"❌ [CHANNEL REMOVED] Bot removed from {chat_title} ({chat_id})")
+
+# --- MANUAL COMMAND TO LIST CHANNELS ---
+@Client.on_message(filters.command("channels") & filters.private & is_owner_or_admin)
+async def list_channels(client: Client, message: Message):
+    channels = await get_channels()
+    
+    if not channels:
+        return await message.reply("<blockquote><b>❌ No channels added yet!</b>\nAdd me to a channel as Admin to get started.</blockquote>", parse_mode=ParseMode.HTML)
+    
+    text = f"<b>📊 Connected Channels ({len(channels)}):</b>\n\n"
+    for ch_id in channels:
+        try:
+            chat = await client.get_chat(ch_id)
+            text += f"• {chat.title} (<code>{ch_id}</code>)\n"
+        except Exception:
+            text += f"• <i>Unknown Channel</i> (<code>{ch_id}</code>)\n"
+            
+    await message.reply(text, parse_mode=ParseMode.HTML)
+
+
+# ==========================================
+# 2️⃣ POST CREATOR FSM (Finite State Machine)
+# ==========================================
+
+# --- MEMORY STATES FOR POST CREATION ---
+# Format: { user_id: {"state": "waiting_for_post", "message_obj": msg, "buttons": markup_obj} }
+POST_STATE = {}
+
+def post_actions_markup():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🚀 Send Post", callback_data="send_post")],
+        [InlineKeyboardButton("🚀 Send to Multiple Channels", callback_data="send_multi_post")],
+        [InlineKeyboardButton("🕒 Schedule Post", callback_data="schedule_post"), 
+         InlineKeyboardButton("🗑 Schedule Delete", callback_data="schedule_del")],
+        [InlineKeyboardButton("📌 Pin Post", callback_data="pin_post")],
+        [InlineKeyboardButton("💾 Save Draft", callback_data="save_draft")],
+        [InlineKeyboardButton("✖️ Close", callback_data="close")]
+    ])
+
+# --- TRIGGERING POST CREATION FROM START MENU ---
+@Client.on_callback_query(filters.regex("^cp_next$"))
+async def wait_for_post(client: Client, query: CallbackQuery):
+    user_id = query.from_user.id
+    
+    # Activate Creation State
+    POST_STATE[user_id] = {"state": "WAITING_FOR_MESSAGE"}
+    
+    text = """
+<b>Send the post message or media</b>
+Allowed media: photos, videos, albums, files, stickers, GIFs, audio, voice messages, round videos.
+
+💡 To attach a media under the post, send it here.
+    """
+    await query.message.edit_caption(text, parse_mode=ParseMode.HTML)
+
+# --- CATCHING THE ACTUAL POST AND BUTTONS ---
+@Client.on_message(filters.private & is_owner_or_admin, group=-1)
+async def catch_post_content(client: Client, message: Message):
+    user_id = message.from_user.id
+    
+    # If user is not in creation mode, ignore
+    if user_id not in POST_STATE:
+        return
+        
+    state = POST_STATE[user_id].get("state")
+    
+    if state == "WAITING_FOR_MESSAGE":
+        # Save the message object in memory
+        POST_STATE[user_id]["message_obj"] = message
+        POST_STATE[user_id]["state"] = "WAITING_FOR_BUTTONS"
+        
+        button_text = """
+<b>Set the buttons to insert in the keyboard under the post</b>
+Send a message structured as follows:
+
+• Insert a single button:
+<code>Button text - t.me/LinkExample</code>
+
+• Insert multiple buttons in a single line:
+<code>Button text - t.me/LinkExample && Button 2 - t.me/LinkExample</code>
+
+• Insert multiple rows of buttons:
+<code>Row 1 - t.me/LinkExample</code>
+<code>Row 2 - t.me/LinkExample</code>
+
+<i>(Send 'skip' if you don't want any buttons)</i>
+        """
+        await message.reply(button_text, parse_mode=ParseMode.HTML)
+        message.stop_propagation()
+
+    elif state == "WAITING_FOR_BUTTONS":
+        user_input = message.text
+        
+        if user_input and user_input.lower() == "skip":
+            POST_STATE[user_id]["buttons"] = None
+        else:
+            # Simple Button Parser logic
+            buttons = []
+            try:
+                for row in user_input.split('\n'):
+                    row_buttons = []
+                    for btn in row.split('&&'):
+                        name, link = btn.split('-', 1)
+                        row_buttons.append(InlineKeyboardButton(name.strip(), url=link.strip()))
+                    buttons.append(row_buttons)
+                POST_STATE[user_id]["buttons"] = InlineKeyboardMarkup(buttons)
+            except Exception:
+                await message.reply("<blockquote><b>❌ Invalid Button Format!</b>\nPlease try again following the exact format, or type 'skip'.</blockquote>", parse_mode=ParseMode.HTML)
+                return
+                
+        # Move to Final Settings Menu
+        POST_STATE[user_id]["state"] = "READY_TO_POST"
+        await message.reply(
+            "<blockquote><b>✅ Post Compiled Successfully!</b>\nWhat would you like to do next?</blockquote>", 
+            reply_markup=post_actions_markup(),
+            parse_mode=ParseMode.HTML
+        )
+        message.stop_propagation()
