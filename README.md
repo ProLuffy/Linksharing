@@ -24,13 +24,13 @@
 </h1>
 
 <p align="center">
-  <a href="https://t.me/YourBotUsername">
+  <a href="https://t.me/i_killed_my_clan">
     <img src="https://telegra.ph/file/86ee10d05289af41720e9-51ee4d6108f7131e02.jpg" width="600">
   </a>
 </p>
 
 <p align="center">
-  <a href="https://t.me/i_killed_my_clan"><img src="https://img.shields.io/badge/Try%20Bot-@YourBotUsername-blue?style=for-the-badge&logo=telegram"/></a>
+  <a href="https://t.me/i_killed_my_clan"><img src="https://img.shields.io/badge/Try%20Bot-@postyflix-blue?style=for-the-badge&logo=telegram"/></a>
 </p>
 
 <p align="center">
