@@ -321,13 +321,70 @@ async def edit_post_callbacks(client: Client, query: CallbackQuery):
 
 
 # ==========================================
-# 3️⃣ CHANNEL PAGINATION & SENDING
+# 3️⃣ CHANNEL PAGINATION & SENDING (SPEED OPTIMIZED)
 # ==========================================
+
+async def get_channel_list_markup(client: Client, page: int, mode: str, selected: list):
+    channels = await get_channels()
+    total_pages = math.ceil(len(channels) / 10) if channels else 1
+    
+    # ⚡ SPEED FIX: Pehle sirf un 10 channels ko nikalenge jo page par dikhne hain
+    start_idx = page * 10
+    end_idx = start_idx + 10
+    current_channels_ids = channels[start_idx:end_idx]
+    
+    markup = []
+    row = []
+    
+    for ch_id in current_channels_ids:
+        # Sirf current page wale 10 channels ka naam nikalenge (Zero Lag!)
+        if ch_id in CHANNEL_CACHE:
+            title = CHANNEL_CACHE[ch_id]
+        else:
+            try:
+                chat = await client.get_chat(ch_id)
+                title = chat.title
+                CHANNEL_CACHE[ch_id] = title
+            except Exception:
+                title = f"ID: {str(ch_id)[-6:]}"
+                
+        # Naam lamba ho toh cut kar do taaki button clean dikhe
+        if len(title) > 15:
+            display_title = title[:14] + ".."
+        else:
+            display_title = title
+            
+        prefix = "✅ " if ch_id in selected and mode == "multi" else ""
+        btn_text = f"{prefix}{display_title}"
+        
+        callback = f"select_ch_{ch_id}_{page}" if mode == "multi" else f"send_to_{ch_id}"
+        row.append(InlineKeyboardButton(btn_text, callback_data=callback))
+        
+        if len(row) == 2:
+            markup.append(row)
+            row = []
+    if row: markup.append(row)
+    
+    nav_row = []
+    if page > 0:
+        nav_row.append(InlineKeyboardButton("⬅️ Prev", callback_data=f"ch_page_{page-1}_{mode}"))
+    if page < total_pages - 1:
+        nav_row.append(InlineKeyboardButton("Next ➡️", callback_data=f"ch_page_{page+1}_{mode}"))
+    
+    if nav_row: markup.append(nav_row)
+    
+    if mode == "multi":
+        markup.append([InlineKeyboardButton("🚀 Send to Selected (Done)", callback_data="execute_multi_post")])
+        markup.append([InlineKeyboardButton("☑️ Select All", callback_data=f"select_all_{page}")])
+        
+    markup.append([InlineKeyboardButton("⬅️ Back to Preview", callback_data="show_preview"), InlineKeyboardButton("🏠 Menu", callback_data="start_menu")])
+    return InlineKeyboardMarkup(markup)
+
 
 @Client.on_callback_query(filters.regex("^(ch_list_single|ch_list_multi|ch_page|select_ch|select_all)"))
 async def channel_pagination_handler(client: Client, query: CallbackQuery):
     user_id = query.from_user.id
-    if user_id not in POST_STATE: return await query.answer("❌ Session expired!", show_alert=True)
+    if user_id not in POST_STATE: return await query.answer("❌ Session expired! Restart process.", show_alert=True)
     
     data = query.data.split("_")
     mode = "multi" if "multi" in query.data or (len(data) > 1 and data[-1] == "multi") else "single"
@@ -359,7 +416,9 @@ async def channel_pagination_handler(client: Client, query: CallbackQuery):
     try: await query.message.edit_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
     except Exception: pass
 
-@Client.on_callback_query(filters.regex("^(send_to_|execute_multi_post)$"))
+
+# 🛑 BUG FIX: Regex se strict `$` symbol hata diya! Ab Single Channel properly click hoga
+@Client.on_callback_query(filters.regex("^(send_to_|execute_multi_post)"))
 async def execute_final_post(client: Client, query: CallbackQuery):
     user_id = query.from_user.id
     if user_id not in POST_STATE: return await query.answer("❌ Session expired!", show_alert=True)
