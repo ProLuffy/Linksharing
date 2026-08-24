@@ -172,7 +172,7 @@ Send a message structured as follows:
 • <b>Mᴜʟᴛɪᴘʟᴇ ɪɴ Sᴀᴍᴇ Rᴏᴡ:</b>
 <code>Btn 1 - t.me/Link && Btn 2 - t.me/Link</code>
 
-• <b>🎨 Cᴏʟᴏʀᴇᴅ Bᴜᴛᴛᴏɴs:</b>
+• <b>🎨 Cᴏʟᴏʀᴇᴅ Bᴜᴛᴛᴏɴs (Kurigram):</b>
 Add color tags before the name!
 <code>#g Green Button - t.me/Link</code>
 <code>#r Red Button - t.me/Link</code>
@@ -201,7 +201,6 @@ Add color tags before the name!
                         name = name.strip()
                         link = link.strip()
                         
-                        # --- COLORED BUTTON DETECTOR ---
                         btn_style = None
                         lower_name = name.lower()
                         
