@@ -30,7 +30,7 @@
 </p>
 
 <p align="center">
-  <a href="https://t.me/YourBotUsername"><img src="https://img.shields.io/badge/Try%20Bot-@YourBotUsername-blue?style=for-the-badge&logo=telegram"/></a>
+  <a href="https://t.me/i_killed_my_clan"><img src="https://img.shields.io/badge/Try%20Bot-@YourBotUsername-blue?style=for-the-badge&logo=telegram"/></a>
 </p>
 
 <p align="center">
