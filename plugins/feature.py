@@ -12,6 +12,10 @@ from database.database import save_channel, delete_channel, get_channels
 from helper_func import is_owner_or_admin
 from config import DATABASE_CHANNEL
 
+# --- SMART CHANNEL CACHE ---
+# Server requests bachane ke liye titles memory me save rahenge
+CHANNEL_CACHE = {}
+
 # ==========================================
 # 1️⃣ CHANNEL MANAGEMENT SYSTEM & LOGGING
 # ==========================================
@@ -24,6 +28,9 @@ async def channel_tracker(client: Client, update: ChatMemberUpdated):
     if new_member and new_member.user.id == bot.id:
         chat_id = update.chat.id
         chat_title = update.chat.title
+        
+        # Add to cache instantly
+        CHANNEL_CACHE[chat_id] = chat_title
         
         adder = update.from_user
         adder_mention = adder.mention if adder else "Unknown User"
@@ -57,6 +64,9 @@ async def channel_tracker(client: Client, update: ChatMemberUpdated):
                 
         elif new_member.status in [ChatMemberStatus.LEFT, ChatMemberStatus.BANNED]:
             await delete_channel(chat_id)
+            if chat_id in CHANNEL_CACHE:
+                del CHANNEL_CACHE[chat_id]
+                
             print(f"❌ [CHANNEL REMOVED] Bot removed from {chat_title} ({chat_id})")
             try:
                 remove_log = (
@@ -76,13 +86,25 @@ async def list_channels(client: Client, message: Message):
     if not channels:
         return await message.reply("<blockquote><b>❌ No channels added yet!</b>\nAdd me to a channel as Admin to get started.</blockquote>", parse_mode=ParseMode.HTML)
     
-    text = f"<blockquote><b>📊 Connected Channels ({len(channels)}):</b>\n\n"
+    # Sort Alphabetically for /channels list too
+    channel_data = []
     for ch_id in channels:
-        try:
-            chat = await client.get_chat(ch_id)
-            text += f"• {chat.title} (<code>{ch_id}</code>)\n"
-        except Exception:
-            text += f"• <i>Unknown Channel</i> (<code>{ch_id}</code>)\n"
+        if ch_id in CHANNEL_CACHE:
+            title = CHANNEL_CACHE[ch_id]
+        else:
+            try:
+                chat = await client.get_chat(ch_id)
+                title = chat.title
+                CHANNEL_CACHE[ch_id] = title
+            except Exception:
+                title = f"Unknown (ID: {ch_id})"
+        channel_data.append({"id": ch_id, "title": title})
+        
+    channel_data.sort(key=lambda x: x["title"].lower())
+    
+    text = f"<blockquote><b>📊 Connected Channels ({len(channels)}):</b>\n\n"
+    for ch in channel_data:
+        text += f"• {ch['title']} (<code>{ch['id']}</code>)\n"
     text += "</blockquote>"
             
     await message.reply(text, parse_mode=ParseMode.HTML)
@@ -94,19 +116,46 @@ async def list_channels(client: Client, message: Message):
 
 POST_STATE = {}
 
-async def get_channel_list_markup(page: int, mode: str, selected: list):
+async def get_channel_list_markup(client: Client, page: int, mode: str, selected: list):
     channels = await get_channels()
-    total_pages = math.ceil(len(channels) / 10) if channels else 1
+    
+    # Fetch titles and sort alphabetically
+    channel_data = []
+    for ch_id in channels:
+        if ch_id in CHANNEL_CACHE:
+            title = CHANNEL_CACHE[ch_id]
+        else:
+            try:
+                chat = await client.get_chat(ch_id)
+                title = chat.title
+                CHANNEL_CACHE[ch_id] = title
+            except Exception:
+                title = f"ID: {str(ch_id)[-6:]}"
+        channel_data.append({"id": ch_id, "title": title})
+        
+    # Alphabetical Sorting (A to Z)
+    channel_data.sort(key=lambda x: x["title"].lower())
+    
+    total_pages = math.ceil(len(channel_data) / 10) if channel_data else 1
     
     markup = []
     start_idx = page * 10
     end_idx = start_idx + 10
-    current_channels = channels[start_idx:end_idx]
+    current_channels = channel_data[start_idx:end_idx]
     
     row = []
-    for ch_id in current_channels:
+    for ch in current_channels:
+        ch_id = ch["id"]
+        title = ch["title"]
+        
+        # Trim title length to keep UI buttons clean
+        if len(title) > 15:
+            display_title = title[:14] + ".."
+        else:
+            display_title = title
+            
         prefix = "✅ " if ch_id in selected and mode == "multi" else ""
-        btn_text = f"{prefix}ID: {str(ch_id)[-6:]}"
+        btn_text = f"{prefix}{display_title}"
         
         callback = f"select_ch_{ch_id}_{page}" if mode == "multi" else f"send_to_{ch_id}"
         row.append(InlineKeyboardButton(btn_text, callback_data=callback))
@@ -272,106 +321,7 @@ async def edit_post_callbacks(client: Client, query: CallbackQuery):
 
 
 # ==========================================
-# 3️⃣ PIN & SCHEDULE POST FEATURES
-# ==========================================
-
-@Client.on_callback_query(filters.regex("^pin_post$"))
-async def execute_pin_post(client: Client, query: CallbackQuery):
-    user_id = query.from_user.id
-    if user_id not in POST_STATE or "message_obj" not in POST_STATE[user_id]:
-        return await query.answer("❌ No post found in memory!", show_alert=True)
-    channels = await get_channels()
-    if not channels:
-        return await query.answer("❌ No channels connected!", show_alert=True)
-    await query.message.edit_text("<blockquote><i>📌 Sending and Pinning post in channels...</i></blockquote>", parse_mode=ParseMode.HTML)
-    post_data = POST_STATE[user_id]
-    msg_to_send = post_data["message_obj"]
-    buttons = post_data.get("buttons")
-    success = 0
-    for ch_id in channels:
-        try:
-            sent_msg = await msg_to_send.copy(chat_id=ch_id, reply_markup=buttons)
-            await sent_msg.pin(both_sides=True)
-            success += 1
-        except Exception: pass
-    del POST_STATE[user_id]
-    await query.message.edit_text(f"<blockquote><b>✅ Pᴏsᴛ Sᴇɴᴛ & Pɪɴɴᴇᴅ ɪɴ {success} Cʜᴀɴɴᴇʟs!</b></blockquote>", parse_mode=ParseMode.HTML)
-
-@Client.on_callback_query(filters.regex("^(schedule_post|schedule_del)$"))
-async def ask_schedule_time(client: Client, query: CallbackQuery):
-    user_id = query.from_user.id
-    action = query.data
-    if user_id not in POST_STATE:
-        return await query.answer("❌ No post found in memory!", show_alert=True)
-    POST_STATE[user_id]["state"] = f"WAITING_FOR_TIME_{action}"
-    text = (
-        "<blockquote><b>⏰ Sᴇᴛ Sᴄʜᴇᴅᴜʟᴇ Tɪᴍᴇ</b>\n\n"
-        "Send the delay time in minutes. For example:\n"
-        "<code>10</code> (For 10 minutes)\n"
-        "<code>60</code> (For 1 hour)\n\n"
-        "<i>(Send 'cancel' to abort)</i></blockquote>"
-    )
-    await query.message.edit_text(text, parse_mode=ParseMode.HTML)
-
-@Client.on_message(filters.private & is_owner_or_admin, group=-2)
-async def catch_schedule_time(client: Client, message: Message):
-    user_id = message.from_user.id
-    if user_id not in POST_STATE: return
-    state = POST_STATE[user_id].get("state", "")
-    if not state.startswith("WAITING_FOR_TIME_"): return
-    
-    if message.text.lower() == "cancel":
-        POST_STATE[user_id]["state"] = "PREVIEW"
-        await message.reply("Cancelled schedule.", reply_markup=preview_markup())
-        return message.stop_propagation()
-
-    try:
-        minutes = int(message.text)
-        seconds = minutes * 60
-    except ValueError:
-        await message.reply("❌ Invalid format! Send numbers only (e.g., 10)")
-        return message.stop_propagation()
-
-    action = "schedule_post" if "schedule_post" in state else "schedule_del"
-    post_data = POST_STATE.pop(user_id) 
-    
-    if action == "schedule_post":
-        await message.reply(f"<blockquote><b>✅ Pᴏsᴛ Sᴄʜᴇᴅᴜʟᴇᴅ!</b>\nIt will be sent automatically after {minutes} minutes.</blockquote>", parse_mode=ParseMode.HTML)
-        asyncio.create_task(background_post_sender(client, post_data, seconds))
-    else:
-        await message.reply(f"<blockquote><b>✅ Aᴜᴛᴏ-Dᴇʟᴇᴛᴇ Sᴄʜᴇᴅᴜʟᴇᴅ!</b>\nPost will be sent now and deleted after {minutes} minutes.</blockquote>", parse_mode=ParseMode.HTML)
-        asyncio.create_task(background_post_deleter(client, post_data, seconds))
-    message.stop_propagation()
-
-async def background_post_sender(client, post_data, delay_seconds):
-    await asyncio.sleep(delay_seconds)
-    msg_to_send = post_data["message_obj"]
-    buttons = post_data.get("buttons")
-    channels = await get_channels()
-    for ch_id in channels:
-        try: await msg_to_send.copy(chat_id=ch_id, reply_markup=buttons)
-        except: pass
-        await asyncio.sleep(0.5)
-
-async def background_post_deleter(client, post_data, delay_seconds):
-    msg_to_send = post_data["message_obj"]
-    buttons = post_data.get("buttons")
-    channels = await get_channels()
-    sent_messages = []
-    for ch_id in channels:
-        try:
-            m = await msg_to_send.copy(chat_id=ch_id, reply_markup=buttons)
-            sent_messages.append(m)
-        except: pass
-        await asyncio.sleep(0.5)
-    await asyncio.sleep(delay_seconds)
-    for m in sent_messages:
-        try: await m.delete()
-        except: pass
-
-
-# ==========================================
-# 4️⃣ CHANNEL PAGINATION & SENDING
+# 3️⃣ CHANNEL PAGINATION & SENDING
 # ==========================================
 
 @Client.on_callback_query(filters.regex("^(ch_list_single|ch_list_multi|ch_page|select_ch|select_all)"))
@@ -400,7 +350,7 @@ async def channel_pagination_handler(client: Client, query: CallbackQuery):
         all_channels = await get_channels()
         POST_STATE[user_id]["selected_channels"] = all_channels
 
-    markup = await get_channel_list_markup(page, mode, POST_STATE[user_id]["selected_channels"])
+    markup = await get_channel_list_markup(client, page, mode, POST_STATE[user_id]["selected_channels"])
     
     text = "<blockquote><b>📣 Select Channel(s)</b>\n<i>Choose where to send the post.</i>"
     if mode == "multi": text += f"\n\n<b>Selected:</b> {len(POST_STATE[user_id]['selected_channels'])}"
