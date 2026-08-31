@@ -1,4 +1,4 @@
-
+# +++ Made By Obito [@i_killed_my_clan] +++
 import motor.motor_asyncio
 import base64
 from config import DB_URI, DB_NAME
@@ -12,6 +12,10 @@ database = dbclient[DB_NAME]
 user_data = database['users']
 channels_collection = database['channels']
 fsub_channels_collection = database['fsub_channels']
+
+# Tables
+buttons_col = db['sub_buttons']
+subs_col = db['active_subs']
 
 async def add_user(user_id: int) -> bool:
     """Add a user to the database if they don't exist."""
@@ -344,3 +348,55 @@ async def is_approval_off(channel_id: int) -> bool:
     except Exception as e:
         print(f"Error checking approval_off for channel {channel_id}: {e}")
         return False
+
+# ==========================================
+#       SUBSCRIPTION BUTTON FUNCTIONS
+# ==========================================
+
+async def save_sub_button(data: dict):
+    """Owner jo naya subscription button add karega, usko save karo"""
+    await buttons_col.insert_one(data)
+
+async def get_all_sub_buttons():
+    """Normal users ko dikhane ke liye saare active buttons lao"""
+    buttons = []
+    async for btn in buttons_col.find({}):
+        buttons.append(btn)
+    return buttons
+
+async def get_sub_button_by_id(btn_id: str):
+    """Specific button ka data nikalo"""
+    return await buttons_col.find_one({'btn_id': btn_id})
+
+async def delete_sub_button(btn_id: str):
+    """(Optional) Agar owner ko koi button delete karna ho"""
+    await buttons_col.delete_one({'btn_id': btn_id})
+
+
+# ==========================================
+#        AUTO-KICK / ACTIVE SUBS LOGIC
+# ==========================================
+
+async def save_active_subscription(user_id: int, btn_id: str, channel_id: int, btn_name: str, expiry_time: datetime.datetime):
+    """Payment ke baad user ki subscription data aur expiry time save karo"""
+    doc = {
+        'user_id': user_id,
+        'btn_id': btn_id,
+        'channel_id': channel_id,
+        'btn_name': btn_name,
+        'expiry_time': expiry_time
+    }
+    await subs_col.insert_one(doc)
+
+async def get_expired_subscriptions(current_time: datetime.datetime):
+    """Wo saare users fetch karo jinki expiry time cross ho chuki hai"""
+    expired_users = []
+    cursor = subs_col.find({'expiry_time': {'$lt': current_time}})
+    async for sub in cursor:
+        expired_users.append(sub)
+    return expired_users
+
+async def remove_subscription(doc_id):
+    """User ko channel se kick karne ke baad uski entry delete kar do"""
+    await subs_col.delete_one({'_id': doc_id})
+    
