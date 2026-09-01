@@ -25,7 +25,7 @@ PICS = [
     "https://files.catbox.moe/bvwsb0.jpg"
 ]
 
-# --- 🔥 PREMIUM EMOJI CAPTION 🔥 ---
+# --- 🔥 PREMIUM EMOJI CAPTION (PYROGRAM HTML TAGS) 🔥 ---
 START_MSG = (
     "<b>Choose Your Perfect Plan <emoji id=\"5382357040008021292\">😀</emoji></b>\n\n"
     "<emoji id=\"5116414868357907335\">😀</emoji> Unlock premium materials instantly\n"
@@ -40,7 +40,7 @@ START_MSG = (
 # --- NATIVE STATE MANAGEMENT ---
 user_states = {}
 
-# --- 🔥 KURIGRAM COLORED BUTTONS 🔥 ---
+# --- 🔥 KURIGRAM COLORED BUTTONS WITH PREMIUM ICONS 🔥 ---
 class Button(PyroButton):
     def __init__(self, text, callback_data=None, url=None, web_app=None,
                  login_url=None, user_id=None, switch_inline_query=None,
@@ -66,24 +66,25 @@ class Button(PyroButton):
 # ==========================================
 #               KEYBOARDS
 # ==========================================
+# Injecting Premium Emoji IDs into the buttons natively
 def main_menu_markup():
     return InlineKeyboardMarkup([
-        [Button(BTN_1_NAME, callback_data="buy_btn1")],
-        [Button(BTN_2_NAME, callback_data="buy_btn2")],
-        [Button(BTN_3_NAME, callback_data="buy_btn3")],
-        [Button("✖️ Cʟᴏsᴇ", callback_data="close", style=ButtonStyle.DANGER)]
+        [Button(BTN_1_NAME, callback_data="buy_btn1", icon_custom_emoji_id="5116414868357907335")],
+        [Button(BTN_2_NAME, callback_data="buy_btn2", icon_custom_emoji_id="5123230779593196220")],
+        [Button(BTN_3_NAME, callback_data="buy_btn3", icon_custom_emoji_id="5256186332669035163")],
+        [Button("Cʟᴏsᴇ", callback_data="close", style=ButtonStyle.DANGER, icon_custom_emoji_id="4916105371858240403")]
     ])
 
 def plans_markup(btn_id):
     return InlineKeyboardMarkup([
-        [Button(f"🌟 {PLAN_1_DAYS} Dᴀʏs - ₹{PLAN_1_PRICE}", callback_data=f"qr_{btn_id}_{PLAN_1_DAYS}_{PLAN_1_PRICE}")],
-        [Button(f"🌟 {PLAN_2_DAYS} Dᴀʏs - ₹{PLAN_2_PRICE}", callback_data=f"qr_{btn_id}_{PLAN_2_DAYS}_{PLAN_2_PRICE}")],
-        [Button(f"🌟 Lɪғᴇᴛɪᴍᴇ - ₹{PLAN_3_PRICE}", callback_data=f"qr_{btn_id}_{PLAN_3_DAYS}_{PLAN_3_PRICE}")],
-        [Button("⬅️ Bᴀᴄᴋ", callback_data="start_menu"), Button("✖️ Cʟᴏsᴇ", callback_data="close")]
+        [Button(f"{PLAN_1_DAYS} Dᴀʏs - ₹{PLAN_1_PRICE}", callback_data=f"qr_{btn_id}_{PLAN_1_DAYS}_{PLAN_1_PRICE}", icon_custom_emoji_id="5085022089103016925")],
+        [Button(f"{PLAN_2_DAYS} Dᴀʏs - ₹{PLAN_2_PRICE}", callback_data=f"qr_{btn_id}_{PLAN_2_DAYS}_{PLAN_2_PRICE}", icon_custom_emoji_id="5085022089103016925")],
+        [Button(f"Lɪғᴇᴛɪᴍᴇ - ₹{PLAN_3_PRICE}", callback_data=f"qr_{btn_id}_{PLAN_3_DAYS}_{PLAN_3_PRICE}", icon_custom_emoji_id="4913497231492908158")],
+        [Button("Bᴀᴄᴋ", callback_data="start_menu", icon_custom_emoji_id="5116275208906343429"), 
+         Button("Cʟᴏsᴇ", callback_data="close", style=ButtonStyle.DANGER)]
     ])
 
 def get_pic_text(text):
-    """Formats text with an invisible link preview for the image"""
     return f"<a href='{random.choice(PICS)}'>&#8203;</a>{text}"
 
 # ==========================================
@@ -93,7 +94,6 @@ def get_pic_text(text):
 async def start_command(client: Client, message: Message):
     await add_user(message.from_user.id)
     
-    # Agar user ke paas koi purani state ruki hui thi, use reset karo
     if message.from_user.id in user_states:
         del user_states[message.from_user.id]
     
@@ -105,13 +105,12 @@ async def start_command(client: Client, message: Message):
     )
 
 # ==========================================
-#        SCREENSHOT HANDLER (NATIVE)
+#   SCREENSHOT HANDLER (FIXED WITH GROUP=1)
 # ==========================================
-@Client.on_message(filters.photo & filters.private)
+@Client.on_message((filters.photo | filters.document) & filters.private, group=1)
 async def handle_screenshot(client: Client, message: Message):
     user_id = message.from_user.id
     
-    # Check agar user verify process me hai ya nahi
     if user_id not in user_states:
         return 
         
@@ -134,23 +133,28 @@ async def handle_screenshot(client: Client, message: Message):
     
     admin_markup = InlineKeyboardMarkup([
         [
-            Button("✅ Aᴄᴄᴇᴘᴛ", callback_data=f"accept_{user_id}_{btn_id}_{days}", style=ButtonStyle.SUCCESS),
-            Button("❌ Rᴇᴊᴇᴄᴛ", callback_data=f"reject_{user_id}", style=ButtonStyle.DANGER)
+            Button("Aᴄᴄᴇᴘᴛ", callback_data=f"accept_{user_id}_{btn_id}_{days}", style=ButtonStyle.SUCCESS, icon_custom_emoji_id="5116414868357907335"),
+            Button("Rᴇᴊᴇᴄᴛ", callback_data=f"reject_{user_id}", style=ButtonStyle.DANGER, icon_custom_emoji_id="5116275208906343429")
         ]
     ])
     
-    await client.send_photo(
-        chat_id=LOG_CHANNEL,
-        photo=message.photo.file_id,
-        caption=log_caption,
-        reply_markup=admin_markup,
-        parse_mode=ParseMode.HTML
-    )
-    
-    await message.reply_text("✅ <b>Sᴄʀᴇᴇɴsʜᴏᴛ Sᴇɴᴛ ᴛᴏ Aᴅᴍɪɴs!</b>\n<i>Pʟᴇᴀsᴇ ᴡᴀɪᴛ ғᴏʀ ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ.</i>", parse_mode=ParseMode.HTML)
-    
-    # State se nikal do
-    del user_states[user_id]
+    photo_id = message.photo.file_id if message.photo else message.document.file_id
+
+    try:
+        await client.send_photo(
+            chat_id=LOG_CHANNEL,
+            photo=photo_id,
+            caption=log_caption,
+            reply_markup=admin_markup,
+            parse_mode=ParseMode.HTML
+        )
+        
+        await message.reply_text("✅ <b>Sᴄʀᴇᴇɴsʜᴏᴛ Sᴇɴᴛ ᴛᴏ Aᴅᴍɪɴs!</b>\n<i>Pʟᴇᴀsᴇ ᴡᴀɪᴛ ғᴏʀ ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ.</i>", parse_mode=ParseMode.HTML)
+        del user_states[user_id]
+        
+    except Exception as e:
+        await message.reply_text(f"❌ <b>Eʀʀᴏʀ:</b> Bot could not send the screenshot to the Log Channel. Make sure the bot is an admin in the log channel.\n\n<code>{e}</code>", parse_mode=ParseMode.HTML)
+
 
 # ==========================================
 #           CALLBACK QUERIES
@@ -197,8 +201,8 @@ async def callback_handler(client: Client, query: CallbackQuery):
         qr_url = f"https://quickchart.io/qr?text=upi://pay?pa={UPI_ID}%26pn=Admin%26am={price}%26cu=INR&size=400x400"
         
         ss_markup = InlineKeyboardMarkup([
-            [Button("📸 Sᴇɴᴅ Pᴀʏᴍᴇɴᴛ Sᴄʀᴇᴇɴsʜᴏᴛ", callback_data=f"send_ss_{btn_id}_{days}_{price}", style=ButtonStyle.PRIMARY)],
-            [Button("⬅️ Bᴀᴄᴋ", callback_data=f"buy_{btn_id}")]
+            [Button("Sᴇɴᴅ Pᴀʏᴍᴇɴᴛ Sᴄʀᴇᴇɴsʜᴏᴛ", callback_data=f"send_ss_{btn_id}_{days}_{price}", style=ButtonStyle.PRIMARY, icon_custom_emoji_id="5382357040008021292")],
+            [Button("Bᴀᴄᴋ", callback_data=f"buy_{btn_id}", icon_custom_emoji_id="5116275208906343429")]
         ])
         
         cap = f"<a href='{qr_url}'>&#8203;</a><blockquote><b>💳 Pᴀʏᴍᴇɴᴛ Gᴀᴛᴇᴡᴀʏ</b>\n\n<b>Pʟᴀɴ:</b> {days} Dᴀʏs\n<b>Aᴍᴏᴜɴᴛ:</b> ₹{price}\n<b>UPI ID:</b> <code>{UPI_ID}</code>\n\n<i>Sᴄᴀɴ ᴛʜᴇ QR ᴄᴏᴅᴇ ᴀʙᴏᴠᴇ ᴏʀ ᴄᴏᴘʏ ᴛʜᴇ UPI ID ᴛᴏ ᴘᴀʏ. Oɴᴄᴇ ᴅᴏɴᴇ, ᴄʟɪᴄᴋ ᴛʜᴇ ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ ᴛᴏ sᴇɴᴅ ᴛʜᴇ sᴄʀᴇᴇɴsʜᴏᴛ.</i></blockquote>"
@@ -216,7 +220,6 @@ async def callback_handler(client: Client, query: CallbackQuery):
         _, btn_id, days, price = data.split("_")
         await query.message.delete()
         
-        # User ko waiting state me daalna
         user_states[user_id] = {
             "btn_id": btn_id,
             "days": days,
@@ -256,7 +259,6 @@ async def callback_handler(client: Client, query: CallbackQuery):
             
         working_chat_id, working_link = None, None
         
-        # 🔄 LINK CHECKER LOGIC
         for chat_data in links_array:
             try:
                 await client.get_chat(chat_data["chat_id"])
@@ -267,7 +269,6 @@ async def callback_handler(client: Client, query: CallbackQuery):
         if not working_link:
             return await query.answer("❌ All links dead for this button!", show_alert=True)
             
-        # ⚠️ 1-MINUTE TEST EXPIRY ⚠️
         expiry_time = datetime.datetime.now() + datetime.timedelta(minutes=1)
         
         await save_active_subscription(target_user, btn_id, working_chat_id, btn_name, expiry_time)
