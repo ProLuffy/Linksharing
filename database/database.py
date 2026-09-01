@@ -2,7 +2,7 @@
 import motor.motor_asyncio
 import base64
 from config import DB_URI, DB_NAME
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import List, Optional
 
 dbclient = motor.motor_asyncio.AsyncIOMotorClient(DB_URI)
@@ -377,7 +377,7 @@ async def delete_sub_button(btn_id: str):
 #        AUTO-KICK / ACTIVE SUBS LOGIC
 # ==========================================
 
-async def save_active_subscription(user_id: int, btn_id: str, channel_id: int, btn_name: str, expiry_time: datetime.datetime):
+async def save_active_subscription(user_id: int, btn_id: str, channel_id: int, btn_name: str, expiry_time: datetime):
     """Payment ke baad user ki subscription data aur expiry time save karo"""
     doc = {
         'user_id': user_id,
@@ -388,7 +388,7 @@ async def save_active_subscription(user_id: int, btn_id: str, channel_id: int, b
     }
     await subs_col.insert_one(doc)
 
-async def get_expired_subscriptions(current_time: datetime.datetime):
+async def get_expired_subscriptions(current_time: datetime):
     """Wo saare users fetch karo jinki expiry time cross ho chuki hai"""
     expired_users = []
     cursor = subs_col.find({'expiry_time': {'$lt': current_time}})
@@ -399,4 +399,3 @@ async def get_expired_subscriptions(current_time: datetime.datetime):
 async def remove_subscription(doc_id):
     """User ko channel se kick karne ke baad uski entry delete kar do"""
     await subs_col.delete_one({'_id': doc_id})
-    
