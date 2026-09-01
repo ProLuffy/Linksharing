@@ -28,16 +28,16 @@ PICS = [
     "https://files.catbox.moe/bvwsb0.jpg"
 ]
 
-# --- 🔥 PREMIUM EMOJI CAPTION (FIXED TAGS) 🔥 ---
+# --- 🔥 PREMIUM EMOJI CAPTION (FIXED WITH tg-emoji) 🔥 ---
 START_MSG = (
-    "<b>Choose Your Perfect Plan <emoji id=\"5382357040008021292\">😀</emoji></b>\n\n"
-    "<emoji id=\"5116414868357907335\">😀</emoji> Unlock premium materials instantly\n"
-    "<emoji id=\"5123230779593196220\">😀</emoji> Limited-time access • High-quality content\n\n"
-    "<emoji id=\"5256186332669035163\">👛</emoji> Secure UPI Payments\n"
-    "<emoji id=\"5085022089103016925\">😀</emoji> Fast Delivery: Within 1 sec\n"
-    "<emoji id=\"4913497231492908158\">😀</emoji> Trusted by 1000+ users\n\n"
-    "<emoji id=\"5116275208906343429\">😀</emoji> <i>Hurry! Prices may increase soon</i>\n\n"
-    "<emoji id=\"4916105371858240403\">😀</emoji> <b>Select your plan below & get started:</b>"
+    "<b>Choose Your Perfect Plan <tg-emoji emoji-id=\"5382357040008021292\">😀</tg-emoji></b>\n\n"
+    "<tg-emoji emoji-id=\"5116414868357907335\">😀</tg-emoji> Unlock premium materials instantly\n"
+    "<tg-emoji emoji-id=\"5123230779593196220\">😀</tg-emoji> Limited-time access • High-quality content\n\n"
+    "<tg-emoji emoji-id=\"5256186332669035163\">👛</tg-emoji> Secure UPI Payments\n"
+    "<tg-emoji emoji-id=\"5085022089103016925\">😀</tg-emoji> Fast Delivery: Within 1 sec\n"
+    "<tg-emoji emoji-id=\"4913497231492908158\">😀</tg-emoji> Trusted by 1000+ users\n\n"
+    "<tg-emoji emoji-id=\"5116275208906343429\">😀</tg-emoji> <i>Hurry! Prices may increase soon</i>\n\n"
+    "<tg-emoji emoji-id=\"4916105371858240403\">😀</tg-emoji> <b>Select your plan below & get started:</b>"
 )
 
 # --- NATIVE STATE MANAGEMENT ---
@@ -107,9 +107,9 @@ async def start_command(client: Bot, message: Message):
     )
 
 # ==========================================
-#   SCREENSHOT HANDLER (GROUP=5 FOR PRIORITY)
+#   SCREENSHOT HANDLER (FIXED: ONLY PHOTO)
 # ==========================================
-@Bot.on_message((filters.photo | filters.document) & filters.private, group=5)
+@Bot.on_message(filters.photo & filters.private, group=5)
 async def handle_screenshot(client: Bot, message: Message):
     user_id = message.from_user.id
     
@@ -140,12 +140,10 @@ async def handle_screenshot(client: Bot, message: Message):
         ]
     ])
     
-    photo_id = message.photo.file_id if message.photo else message.document.file_id
-
     try:
         await client.send_photo(
             chat_id=LOG_CHANNEL,
-            photo=photo_id,
+            photo=message.photo.file_id,
             caption=log_caption,
             reply_markup=admin_markup,
             parse_mode=ParseMode.HTML
@@ -217,9 +215,10 @@ async def callback_handler(client: Bot, query: CallbackQuery):
         )
         return
 
-    # --- ASK FOR SCREENSHOT ---
+    # --- ASK FOR SCREENSHOT (FIXED CRASH HERE) ---
     elif data.startswith("send_ss_"):
-        _, btn_id, days, price = data.split("_")
+        # Yahan issue tha, split() list mein 5 values banti hai, isliye 2 variables ignore ( _, _, ) karne padenge.
+        _, _, btn_id, days, price = data.split("_")
         await query.message.delete()
         
         user_states[user_id] = {
