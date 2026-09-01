@@ -1,7 +1,6 @@
 import asyncio
 import datetime
 import random
-import pyromod.listen
 from pyrogram import Client, filters
 from pyrogram.enums import ParseMode, ButtonStyle
 from pyrogram.types import (
@@ -12,9 +11,9 @@ from pyrogram.types import (
 )
 from pyrogram.types import InlineKeyboardButton as PyroButton
 
-# Config file se details import
+# Config file se baaki details import
 from config import (
-    START_MSG, UPI_ID, LOG_CHANNEL,
+    UPI_ID, LOG_CHANNEL,
     PLAN_1_DAYS, PLAN_1_PRICE, PLAN_2_DAYS, PLAN_2_PRICE, PLAN_3_DAYS, PLAN_3_PRICE,
     BTN_1_NAME, BTN_1_DATA, BTN_2_NAME, BTN_2_DATA, BTN_3_NAME, BTN_3_DATA
 )
@@ -23,12 +22,23 @@ from database.database import add_user, save_active_subscription
 
 # --- 🔥 PICS LIST 🔥 ---
 PICS = [
-    "https://graph.org/file/54e619f0a8b30b811b40a-d24015d420a73d58b7.jpg",
-    "https://graph.org/file/28288c796d406736560ea-060db89598c15374d7.jpg",
-    "https://graph.org/file/1cf7a617fe6ee622247ae-5a7f52a1ea5d45a165.jpg",
-    "https://graph.org/file/eaa1808d8439470720831-2a8b30ccafd53be7b7.jpg",
-    "https://graph.org/file/4c757a8123bd082fb9471-753363892892a757fc.jpg"
+    "https://files.catbox.moe/bvwsb0.jpg"
 ]
+
+# --- 🔥 PREMIUM EMOJI CAPTION 🔥 ---
+START_MSG = (
+    "<b>Choose Your Perfect Plan <emoji id=\"5382357040008021292\">😀</emoji></b>\n\n"
+    "<emoji id=\"5116414868357907335\">😀</emoji> Unlock premium materials instantly\n"
+    "<emoji id=\"5123230779593196220\">😀</emoji> Limited-time access • High-quality content\n\n"
+    "<emoji id=\"5256186332669035163\">👛</emoji> Secure UPI Payments\n"
+    "<emoji id=\"5085022089103016925\">😀</emoji> Fast Delivery: Within 1 sec\n"
+    "<emoji id=\"4913497231492908158\">😀</emoji> Trusted by 1000+ users\n\n"
+    "<emoji id=\"5116275208906343429\">😀</emoji> <i>Hurry! Prices may increase soon</i>\n\n"
+    "<emoji id=\"4916105371858240403\">😀</emoji> <b>Select your plan below & get started:</b>"
+)
+
+# --- NATIVE STATE MANAGEMENT ---
+user_states = {}
 
 # --- 🔥 KURIGRAM COLORED BUTTONS 🔥 ---
 class Button(PyroButton):
@@ -83,12 +93,64 @@ def get_pic_text(text):
 async def start_command(client: Client, message: Message):
     await add_user(message.from_user.id)
     
+    # Agar user ke paas koi purani state ruki hui thi, use reset karo
+    if message.from_user.id in user_states:
+        del user_states[message.from_user.id]
+    
     await message.reply_text(
         text=get_pic_text(START_MSG),
         reply_markup=main_menu_markup(),
         parse_mode=ParseMode.HTML,
         link_preview_options=LinkPreviewOptions(is_disabled=False, prefer_large_media=True, show_above_text=True)
     )
+
+# ==========================================
+#        SCREENSHOT HANDLER (NATIVE)
+# ==========================================
+@Client.on_message(filters.photo & filters.private)
+async def handle_screenshot(client: Client, message: Message):
+    user_id = message.from_user.id
+    
+    # Check agar user verify process me hai ya nahi
+    if user_id not in user_states:
+        return 
+        
+    state_data = user_states[user_id]
+    btn_id = state_data["btn_id"]
+    days = state_data["days"]
+    price = state_data["price"]
+    
+    btn_name = BTN_1_NAME if btn_id == "btn1" else (BTN_2_NAME if btn_id == "btn2" else BTN_3_NAME)
+    current_time = datetime.datetime.now().strftime("%d-%b-%Y %I:%M %p")
+    
+    log_caption = (
+        f"<blockquote><b>🧾 Nᴇᴡ Pᴀʏᴍᴇɴᴛ Vᴇʀɪғɪᴄᴀᴛɪᴏɴ</b>\n\n"
+        f"<b>👤 Usᴇʀ:</b> {message.from_user.mention} (<code>{user_id}</code>)\n"
+        f"<b>⏰ Tɪᴍᴇ:</b> {current_time}\n"
+        f"<b>📦 Pʟᴀɴ:</b> {days} Dᴀʏs\n"
+        f"<b>💰 Aᴍᴏᴜɴᴛ:</b> ₹{price}\n"
+        f"<b>🛒 Iᴛᴇᴍ:</b> {btn_name}</blockquote>"
+    )
+    
+    admin_markup = InlineKeyboardMarkup([
+        [
+            Button("✅ Aᴄᴄᴇᴘᴛ", callback_data=f"accept_{user_id}_{btn_id}_{days}", style=ButtonStyle.SUCCESS),
+            Button("❌ Rᴇᴊᴇᴄᴛ", callback_data=f"reject_{user_id}", style=ButtonStyle.DANGER)
+        ]
+    ])
+    
+    await client.send_photo(
+        chat_id=LOG_CHANNEL,
+        photo=message.photo.file_id,
+        caption=log_caption,
+        reply_markup=admin_markup,
+        parse_mode=ParseMode.HTML
+    )
+    
+    await message.reply_text("✅ <b>Sᴄʀᴇᴇɴsʜᴏᴛ Sᴇɴᴛ ᴛᴏ Aᴅᴍɪɴs!</b>\n<i>Pʟᴇᴀsᴇ ᴡᴀɪᴛ ғᴏʀ ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ.</i>", parse_mode=ParseMode.HTML)
+    
+    # State se nikal do
+    del user_states[user_id]
 
 # ==========================================
 #           CALLBACK QUERIES
@@ -103,6 +165,9 @@ async def callback_handler(client: Client, query: CallbackQuery):
         return await query.message.delete()
         
     elif data == "start_menu":
+        if user_id in user_states:
+            del user_states[user_id]
+            
         await query.message.edit_text(
             text=get_pic_text(START_MSG),
             reply_markup=main_menu_markup(),
@@ -129,7 +194,6 @@ async def callback_handler(client: Client, query: CallbackQuery):
     elif data.startswith("qr_"):
         _, btn_id, days, price = data.split("_")
         
-        # Google Chart API for dynamic UPI QR code
         qr_url = f"https://quickchart.io/qr?text=upi://pay?pa={UPI_ID}%26pn=Admin%26am={price}%26cu=INR&size=400x400"
         
         ss_markup = InlineKeyboardMarkup([
@@ -137,7 +201,7 @@ async def callback_handler(client: Client, query: CallbackQuery):
             [Button("⬅️ Bᴀᴄᴋ", callback_data=f"buy_{btn_id}")]
         ])
         
-        cap = f"<a href='{qr_url}'>&#8203;</a><blockquote><b>💳 Pᴀʏᴍᴇɴᴛ Gᴀᴛᴇᴡᴀʏ</b>\n\n<b>Pʟᴀɴ:</b> {days} Dᴀʏs\n<b>Aᴍᴏᴜɴᴛ:</b> ₹{price}\n<b>UPI ID:</b> <code>{UPI_ID}</code>\n\n<i>Sᴄᴀɴ ᴛʜᴇ QR ᴄᴏᴅᴇ ᴀʙᴏᴠᴇ ᴏʀ ᴄᴏᴘʏ ᴛʜᴇ UPI ID ᴛᴏ ᴘᴀʏ. Oɴᴄᴇ ᴅᴏɴᴇ, ᴄʟɪᴄᴋ ᴛʜᴇ ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ.</i></blockquote>"
+        cap = f"<a href='{qr_url}'>&#8203;</a><blockquote><b>💳 Pᴀʏᴍᴇɴᴛ Gᴀᴛᴇᴡᴀʏ</b>\n\n<b>Pʟᴀɴ:</b> {days} Dᴀʏs\n<b>Aᴍᴏᴜɴᴛ:</b> ₹{price}\n<b>UPI ID:</b> <code>{UPI_ID}</code>\n\n<i>Sᴄᴀɴ ᴛʜᴇ QR ᴄᴏᴅᴇ ᴀʙᴏᴠᴇ ᴏʀ ᴄᴏᴘʏ ᴛʜᴇ UPI ID ᴛᴏ ᴘᴀʏ. Oɴᴄᴇ ᴅᴏɴᴇ, ᴄʟɪᴄᴋ ᴛʜᴇ ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ ᴛᴏ sᴇɴᴅ ᴛʜᴇ sᴄʀᴇᴇɴsʜᴏᴛ.</i></blockquote>"
         
         await query.message.edit_text(
             text=cap,
@@ -147,48 +211,23 @@ async def callback_handler(client: Client, query: CallbackQuery):
         )
         return
 
-    # --- RECEIVE SCREENSHOT ---
+    # --- ASK FOR SCREENSHOT ---
     elif data.startswith("send_ss_"):
         _, btn_id, days, price = data.split("_")
         await query.message.delete()
         
-        try:
-            ss_msg = await chat.ask("📸 <b>Pʟᴇᴀsᴇ sᴇɴᴅ ᴛʜᴇ ᴘᴀʏᴍᴇɴᴛ sᴄʀᴇᴇɴsʜᴏᴛ ɴᴏᴡ.</b>\n<i>Mᴀᴋᴇ sᴜʀᴇ Tʀᴀɴsᴀᴄᴛɪᴏɴ ID ɪs ᴠɪsɪʙʟᴇ.</i>", timeout=300)
-            
-            if not ss_msg.photo:
-                return await chat.send_message("❌ Yᴏᴜ ᴅɪᴅɴ'ᴛ sᴇɴᴅ ᴀ ᴘʜᴏᴛᴏ. Cᴀɴᴄᴇʟʟᴇᴅ.")
-            
-            btn_name = BTN_1_NAME if btn_id == "btn1" else (BTN_2_NAME if btn_id == "btn2" else BTN_3_NAME)
-            current_time = datetime.datetime.now().strftime("%d-%b-%Y %I:%M %p")
-            
-            log_caption = (
-                f"<blockquote><b>🧾 Nᴇᴡ Pᴀʏᴍᴇɴᴛ Vᴇʀɪғɪᴄᴀᴛɪᴏɴ</b>\n\n"
-                f"<b>👤 Usᴇʀ:</b> {query.from_user.mention} (<code>{user_id}</code>)\n"
-                f"<b>⏰ Tɪᴍᴇ:</b> {current_time}\n"
-                f"<b>📦 Pʟᴀɴ:</b> {days} Dᴀʏs\n"
-                f"<b>💰 Aᴍᴏᴜɴᴛ:</b> ₹{price}\n"
-                f"<b>🛒 Iᴛᴇᴍ:</b> {btn_name}</blockquote>"
-            )
-            
-            admin_markup = InlineKeyboardMarkup([
-                [
-                    Button("✅ Aᴄᴄᴇᴘᴛ", callback_data=f"accept_{user_id}_{btn_id}_{days}", style=ButtonStyle.SUCCESS),
-                    Button("❌ Rᴇᴊᴇᴄᴛ", callback_data=f"reject_{user_id}", style=ButtonStyle.DANGER)
-                ]
-            ])
-            
-            await client.send_photo(
-                chat_id=LOG_CHANNEL,
-                photo=ss_msg.photo.file_id,
-                caption=log_caption,
-                reply_markup=admin_markup,
-                parse_mode=ParseMode.HTML
-            )
-            
-            await chat.send_message("✅ <b>Sᴄʀᴇᴇɴsʜᴏᴛ Sᴇɴᴛ ᴛᴏ Aᴅᴍɪɴs!</b>\n<i>Pʟᴇᴀsᴇ ᴡᴀɪᴛ ғᴏʀ ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ.</i>")
-            
-        except asyncio.TimeoutError:
-            await chat.send_message("⏳ <b>Tɪᴍᴇᴏᴜᴛ!</b> Yᴏᴜ ᴛᴏᴏᴋ ᴛᴏᴏ ʟᴏɴɢ.")
+        # User ko waiting state me daalna
+        user_states[user_id] = {
+            "btn_id": btn_id,
+            "days": days,
+            "price": price
+        }
+        
+        await client.send_message(
+            chat_id=chat.id,
+            text="📸 <b>Pʟᴇᴀsᴇ sᴇɴᴅ ᴛʜᴇ ᴘᴀʏᴍᴇɴᴛ sᴄʀᴇᴇɴsʜᴏᴛ ɴᴏᴡ.</b>\n<i>Mᴀᴋᴇ sᴜʀᴇ ᴛʜᴇ Tʀᴀɴsᴀᴄᴛɪᴏɴ ID ɪs ᴄʟᴇᴀʀʟʏ ᴠɪsɪʙʟᴇ.</i>",
+            parse_mode=ParseMode.HTML
+        )
         return
 
     # ==========================================
