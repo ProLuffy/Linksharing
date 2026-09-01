@@ -66,21 +66,21 @@ class Button(PyroButton):
 # ==========================================
 #               KEYBOARDS
 # ==========================================
-# Injecting Premium Emoji IDs into the buttons natively
+# Fixed: Emojis IDs are now Integers (without quotes)
 def main_menu_markup():
     return InlineKeyboardMarkup([
-        [Button(BTN_1_NAME, callback_data="buy_btn1", icon_custom_emoji_id="5116414868357907335")],
-        [Button(BTN_2_NAME, callback_data="buy_btn2", icon_custom_emoji_id="5123230779593196220")],
-        [Button(BTN_3_NAME, callback_data="buy_btn3", icon_custom_emoji_id="5256186332669035163")],
-        [Button("Cʟᴏsᴇ", callback_data="close", style=ButtonStyle.DANGER, icon_custom_emoji_id="4916105371858240403")]
+        [Button(BTN_1_NAME, callback_data="buy_btn1", icon_custom_emoji_id=5116414868357907335)],
+        [Button(BTN_2_NAME, callback_data="buy_btn2", icon_custom_emoji_id=5123230779593196220)],
+        [Button(BTN_3_NAME, callback_data="buy_btn3", icon_custom_emoji_id=5256186332669035163)],
+        [Button("Cʟᴏsᴇ", callback_data="close", style=ButtonStyle.DANGER, icon_custom_emoji_id=4916105371858240403)]
     ])
 
 def plans_markup(btn_id):
     return InlineKeyboardMarkup([
-        [Button(f"{PLAN_1_DAYS} Dᴀʏs - ₹{PLAN_1_PRICE}", callback_data=f"qr_{btn_id}_{PLAN_1_DAYS}_{PLAN_1_PRICE}", icon_custom_emoji_id="5085022089103016925")],
-        [Button(f"{PLAN_2_DAYS} Dᴀʏs - ₹{PLAN_2_PRICE}", callback_data=f"qr_{btn_id}_{PLAN_2_DAYS}_{PLAN_2_PRICE}", icon_custom_emoji_id="5085022089103016925")],
-        [Button(f"Lɪғᴇᴛɪᴍᴇ - ₹{PLAN_3_PRICE}", callback_data=f"qr_{btn_id}_{PLAN_3_DAYS}_{PLAN_3_PRICE}", icon_custom_emoji_id="4913497231492908158")],
-        [Button("Bᴀᴄᴋ", callback_data="start_menu", icon_custom_emoji_id="5116275208906343429"), 
+        [Button(f"{PLAN_1_DAYS} Dᴀʏs - ₹{PLAN_1_PRICE}", callback_data=f"qr_{btn_id}_{PLAN_1_DAYS}_{PLAN_1_PRICE}", icon_custom_emoji_id=5085022089103016925)],
+        [Button(f"{PLAN_2_DAYS} Dᴀʏs - ₹{PLAN_2_PRICE}", callback_data=f"qr_{btn_id}_{PLAN_2_DAYS}_{PLAN_2_PRICE}", icon_custom_emoji_id=5085022089103016925)],
+        [Button(f"Lɪғᴇᴛɪᴍᴇ - ₹{PLAN_3_PRICE}", callback_data=f"qr_{btn_id}_{PLAN_3_DAYS}_{PLAN_3_PRICE}", icon_custom_emoji_id=4913497231492908158)],
+        [Button("Bᴀᴄᴋ", callback_data="start_menu", icon_custom_emoji_id=5116275208906343429), 
          Button("Cʟᴏsᴇ", callback_data="close", style=ButtonStyle.DANGER)]
     ])
 
@@ -133,8 +133,8 @@ async def handle_screenshot(client: Client, message: Message):
     
     admin_markup = InlineKeyboardMarkup([
         [
-            Button("Aᴄᴄᴇᴘᴛ", callback_data=f"accept_{user_id}_{btn_id}_{days}", style=ButtonStyle.SUCCESS, icon_custom_emoji_id="5116414868357907335"),
-            Button("Rᴇᴊᴇᴄᴛ", callback_data=f"reject_{user_id}", style=ButtonStyle.DANGER, icon_custom_emoji_id="5116275208906343429")
+            Button("Aᴄᴄᴇᴘᴛ", callback_data=f"accept_{user_id}_{btn_id}_{days}", style=ButtonStyle.SUCCESS, icon_custom_emoji_id=5116414868357907335),
+            Button("Rᴇᴊᴇᴄᴛ", callback_data=f"reject_{user_id}", style=ButtonStyle.DANGER, icon_custom_emoji_id=5116275208906343429)
         ]
     ])
     
@@ -201,8 +201,8 @@ async def callback_handler(client: Client, query: CallbackQuery):
         qr_url = f"https://quickchart.io/qr?text=upi://pay?pa={UPI_ID}%26pn=Admin%26am={price}%26cu=INR&size=400x400"
         
         ss_markup = InlineKeyboardMarkup([
-            [Button("Sᴇɴᴅ Pᴀʏᴍᴇɴᴛ Sᴄʀᴇᴇɴsʜᴏᴛ", callback_data=f"send_ss_{btn_id}_{days}_{price}", style=ButtonStyle.PRIMARY, icon_custom_emoji_id="5382357040008021292")],
-            [Button("Bᴀᴄᴋ", callback_data=f"buy_{btn_id}", icon_custom_emoji_id="5116275208906343429")]
+            [Button("Sᴇɴᴅ Pᴀʏᴍᴇɴᴛ Sᴄʀᴇᴇɴsʜᴏᴛ", callback_data=f"send_ss_{btn_id}_{days}_{price}", style=ButtonStyle.PRIMARY, icon_custom_emoji_id=5382357040008021292)],
+            [Button("Bᴀᴄᴋ", callback_data=f"buy_{btn_id}", icon_custom_emoji_id=5116275208906343429)]
         ])
         
         cap = f"<a href='{qr_url}'>&#8203;</a><blockquote><b>💳 Pᴀʏᴍᴇɴᴛ Gᴀᴛᴇᴡᴀʏ</b>\n\n<b>Pʟᴀɴ:</b> {days} Dᴀʏs\n<b>Aᴍᴏᴜɴᴛ:</b> ₹{price}\n<b>UPI ID:</b> <code>{UPI_ID}</code>\n\n<i>Sᴄᴀɴ ᴛʜᴇ QR ᴄᴏᴅᴇ ᴀʙᴏᴠᴇ ᴏʀ ᴄᴏᴘʏ ᴛʜᴇ UPI ID ᴛᴏ ᴘᴀʏ. Oɴᴄᴇ ᴅᴏɴᴇ, ᴄʟɪᴄᴋ ᴛʜᴇ ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ ᴛᴏ sᴇɴᴅ ᴛʜᴇ sᴄʀᴇᴇɴsʜᴏᴛ.</i></blockquote>"
