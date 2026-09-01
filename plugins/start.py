@@ -1,7 +1,7 @@
 import asyncio
 import datetime
 import random
-from pyrogram import Client, filters
+from pyrogram import filters
 from pyrogram.enums import ParseMode, ButtonStyle
 from pyrogram.types import (
     InlineKeyboardMarkup, 
@@ -10,6 +10,9 @@ from pyrogram.types import (
     LinkPreviewOptions
 )
 from pyrogram.types import InlineKeyboardButton as PyroButton
+
+# Teri Bot class import karni zaruri hai handlers ke liye
+from bot import Bot
 
 # Config file se baaki details import
 from config import (
@@ -25,7 +28,7 @@ PICS = [
     "https://files.catbox.moe/bvwsb0.jpg"
 ]
 
-# --- 🔥 PREMIUM EMOJI CAPTION (PYROGRAM HTML TAGS) 🔥 ---
+# --- 🔥 PREMIUM EMOJI CAPTION (FIXED TAGS) 🔥 ---
 START_MSG = (
     "<b>Choose Your Perfect Plan <emoji id=\"5382357040008021292\">😀</emoji></b>\n\n"
     "<emoji id=\"5116414868357907335\">😀</emoji> Unlock premium materials instantly\n"
@@ -66,7 +69,6 @@ class Button(PyroButton):
 # ==========================================
 #               KEYBOARDS
 # ==========================================
-# Fixed: Emojis IDs are now Integers (without quotes)
 def main_menu_markup():
     return InlineKeyboardMarkup([
         [Button(BTN_1_NAME, callback_data="buy_btn1", icon_custom_emoji_id=5116414868357907335)],
@@ -90,8 +92,8 @@ def get_pic_text(text):
 # ==========================================
 #             COMMAND HANDLERS
 # ==========================================
-@Client.on_message(filters.command("start") & filters.private)
-async def start_command(client: Client, message: Message):
+@Bot.on_message(filters.command("start") & filters.private)
+async def start_command(client: Bot, message: Message):
     await add_user(message.from_user.id)
     
     if message.from_user.id in user_states:
@@ -105,10 +107,10 @@ async def start_command(client: Client, message: Message):
     )
 
 # ==========================================
-#   SCREENSHOT HANDLER (FIXED WITH GROUP=1)
+#   SCREENSHOT HANDLER (GROUP=5 FOR PRIORITY)
 # ==========================================
-@Client.on_message((filters.photo | filters.document) & filters.private, group=1)
-async def handle_screenshot(client: Client, message: Message):
+@Bot.on_message((filters.photo | filters.document) & filters.private, group=5)
+async def handle_screenshot(client: Bot, message: Message):
     user_id = message.from_user.id
     
     if user_id not in user_states:
@@ -153,14 +155,14 @@ async def handle_screenshot(client: Client, message: Message):
         del user_states[user_id]
         
     except Exception as e:
-        await message.reply_text(f"❌ <b>Eʀʀᴏʀ:</b> Bot could not send the screenshot to the Log Channel. Make sure the bot is an admin in the log channel.\n\n<code>{e}</code>", parse_mode=ParseMode.HTML)
+        await message.reply_text(f"❌ <b>Eʀʀᴏʀ:</b> Bot could not send the screenshot to the Log Channel.\n\n<code>{e}</code>", parse_mode=ParseMode.HTML)
 
 
 # ==========================================
 #           CALLBACK QUERIES
 # ==========================================
-@Client.on_callback_query()
-async def callback_handler(client: Client, query: CallbackQuery):
+@Bot.on_callback_query()
+async def callback_handler(client: Bot, query: CallbackQuery):
     data = query.data
     user_id = query.from_user.id
     chat = query.message.chat
