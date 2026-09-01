@@ -52,6 +52,54 @@ ABOUT_TXT = """<b>›› ᴍʏ ɴᴀᴍᴇ: <b> Link Share bot </b>
 ›› ᴅᴇᴠᴇʟᴏᴘᴇʀ: @cosmic_awaken</b></blockquote>"""
 
 #--- ---- ---- --- --- --- - -- -  - - - - - - - - - - - --  - -
+# ==========================================
+#        PAYMENT & LOG CONFIGURATION
+# ==========================================
+UPI_ID = os.environ.get("UPI_ID", "8112054207@mairtel")
+LOG_CHANNEL = int(os.environ.get("LOG_CHANNEL", "-1003693002045")) # Apna Log Channel ID dalna
+
+# ==========================================
+#        SUBSCRIPTION PLANS & PRICING
+# ==========================================
+# Kitne din ka plan hai (in days) aur uska price
+PLAN_1_DAYS = 1
+PLAN_1_PRICE = 1
+
+PLAN_2_DAYS = 2
+PLAN_2_PRICE = 2
+
+PLAN_3_DAYS = 3 # Lifetime (10 years logic)
+PLAN_3_PRICE = 3
+
+# ==========================================
+#        HARDCODED INLINE BUTTONS & LINKS
+# ==========================================
+# Bot yahan check karega ki konsa link zinda (active) hai, jo ban hoga usko skip kardega
+# Format: {"chat_id": -100xxxx, "link": "https://t.me/+"} - Chat ID auto-kick aur link check ke liye zaruri hai.
+
+BTN_1_NAME = "🌟 Button 1 "
+BTN_1_DATA = [
+    {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
+    {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
+    {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
+    {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"}
+]
+
+BTN_2_NAME = "🌟 Button 2 (Naruto Pack)"
+BTN_2_DATA = [
+    {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
+    {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
+    {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
+    {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"}
+]
+
+BTN_3_NAME = "🌟 Button 3 (Sasuke Pack)"
+BTN_3_DATA = [
+    {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
+    {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
+    {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
+    {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"}
+]
 
 
 try:
