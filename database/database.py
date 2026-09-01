@@ -14,8 +14,8 @@ channels_collection = database['channels']
 fsub_channels_collection = database['fsub_channels']
 
 # Tables
-buttons_col = db['sub_buttons']
-subs_col = db['active_subs']
+buttons_col = database['sub_buttons']
+subs_col = database['active_subs']
 
 async def add_user(user_id: int) -> bool:
     """Add a user to the database if they don't exist."""
