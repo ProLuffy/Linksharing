@@ -7,16 +7,17 @@ from pyrogram.types import (
     InlineKeyboardMarkup, 
     CallbackQuery, 
     Message,
-    LinkPreviewOptions
+    InputMediaPhoto
 )
 from pyrogram.types import InlineKeyboardButton as PyroButton
 
 from bot import Bot
 
+# Config se BTN_4 ko bhi import kiya hai
 from config import (
     UPI_ID, LOG_CHANNEL,
     PLAN_1_DAYS, PLAN_1_PRICE, PLAN_2_DAYS, PLAN_2_PRICE, PLAN_3_DAYS, PLAN_3_PRICE,
-    BTN_1_NAME, BTN_1_DATA, BTN_2_NAME, BTN_2_DATA, BTN_3_NAME, BTN_3_DATA
+    BTN_1_NAME, BTN_1_DATA, BTN_2_NAME, BTN_2_DATA, BTN_3_NAME, BTN_3_DATA, BTN_4_NAME, BTN_4_DATA
 )
 
 from database.database import add_user, save_active_subscription
@@ -63,10 +64,16 @@ class Button(PyroButton):
                          style=style)
 
 def main_menu_markup():
+    # 2 buttons per row layout + 4th button added
     return InlineKeyboardMarkup([
-        [Button(BTN_1_NAME, callback_data="buy_btn1", icon_custom_emoji_id=5116414868357907335)],
-        [Button(BTN_2_NAME, callback_data="buy_btn2", icon_custom_emoji_id=5123230779593196220)],
-        [Button(BTN_3_NAME, callback_data="buy_btn3", icon_custom_emoji_id=5256186332669035163)],
+        [
+            Button(BTN_1_NAME, callback_data="buy_btn1", icon_custom_emoji_id=5116414868357907335),
+            Button(BTN_2_NAME, callback_data="buy_btn2", icon_custom_emoji_id=5123230779593196220)
+        ],
+        [
+            Button(BTN_3_NAME, callback_data="buy_btn3", icon_custom_emoji_id=5256186332669035163),
+            Button(BTN_4_NAME, callback_data="buy_btn4", icon_custom_emoji_id=5085022089103016925)
+        ],
         [Button("Cʟᴏsᴇ", callback_data="close", style=ButtonStyle.DANGER, icon_custom_emoji_id=4916105371858240403)]
     ])
 
@@ -79,20 +86,18 @@ def plans_markup(btn_id):
          Button("Cʟᴏsᴇ", callback_data="close", style=ButtonStyle.DANGER)]
     ])
 
-def get_pic_text(text):
-    return f"<a href='{random.choice(PICS)}'>&#8203;</a>{text}"
-
 @Bot.on_message(filters.command("start") & filters.private)
 async def start_command(client: Bot, message: Message):
     await add_user(message.from_user.id)
     if message.from_user.id in user_states:
         del user_states[message.from_user.id]
     
-    await message.reply_text(
-        text=get_pic_text(START_MSG),
+    # Normal photo send
+    await message.reply_photo(
+        photo=random.choice(PICS),
+        caption=START_MSG,
         reply_markup=main_menu_markup(),
-        parse_mode=ParseMode.HTML,
-        link_preview_options=LinkPreviewOptions(is_disabled=False, prefer_large_media=True, show_above_text=True)
+        parse_mode=ParseMode.HTML
     )
 
 @Bot.on_message(filters.photo & filters.private, group=5)
@@ -106,7 +111,11 @@ async def handle_screenshot(client: Bot, message: Message):
     days = state_data["days"]
     price = state_data["price"]
     
-    btn_name = BTN_1_NAME if btn_id == "btn1" else (BTN_2_NAME if btn_id == "btn2" else BTN_3_NAME)
+    if btn_id == "btn1": btn_name = BTN_1_NAME
+    elif btn_id == "btn2": btn_name = BTN_2_NAME
+    elif btn_id == "btn3": btn_name = BTN_3_NAME
+    else: btn_name = BTN_4_NAME
+
     current_time = datetime.datetime.now().strftime("%d-%b-%Y %I:%M %p")
     
     log_caption = (
@@ -163,25 +172,22 @@ async def callback_handler(client: Bot, query: CallbackQuery):
     elif data == "start_menu":
         if user_id in user_states:
             del user_states[user_id]
-        await query.message.edit_text(
-            text=get_pic_text(START_MSG),
-            reply_markup=main_menu_markup(),
-            parse_mode=ParseMode.HTML,
-            link_preview_options=LinkPreviewOptions(is_disabled=False, prefer_large_media=True, show_above_text=True)
-        )
+        
+        # Replace media with original catbox photo
+        media = InputMediaPhoto(random.choice(PICS), caption=START_MSG, parse_mode=ParseMode.HTML)
+        await query.message.edit_media(media=media, reply_markup=main_menu_markup())
         return
 
     elif data.startswith("buy_"):
         btn_id = data.split("_")[1] 
-        btn_name = BTN_1_NAME if btn_id == "btn1" else (BTN_2_NAME if btn_id == "btn2" else BTN_3_NAME)
+        if btn_id == "btn1": btn_name = BTN_1_NAME
+        elif btn_id == "btn2": btn_name = BTN_2_NAME
+        elif btn_id == "btn3": btn_name = BTN_3_NAME
+        else: btn_name = BTN_4_NAME
         
         cap = f"<blockquote><b>🛒 Yᴏᴜ Sᴇʟᴇᴄᴛᴇᴅ: {btn_name}</b>\n\nCʜᴏᴏsᴇ ʏᴏᴜʀ sᴜʙsᴄʀɪᴘᴛɪᴏɴ ᴘʟᴀɴ ʙᴇʟᴏᴡ:</blockquote>"
-        await query.message.edit_text(
-            text=get_pic_text(cap),
-            reply_markup=plans_markup(btn_id),
-            parse_mode=ParseMode.HTML,
-            link_preview_options=LinkPreviewOptions(is_disabled=False, prefer_large_media=True, show_above_text=True)
-        )
+        media = InputMediaPhoto(random.choice(PICS), caption=cap, parse_mode=ParseMode.HTML)
+        await query.message.edit_media(media=media, reply_markup=plans_markup(btn_id))
         return
 
     elif data.startswith("qr_"):
@@ -193,13 +199,11 @@ async def callback_handler(client: Bot, query: CallbackQuery):
             [Button("Bᴀᴄᴋ", callback_data=f"buy_{btn_id}", icon_custom_emoji_id=5116275208906343429)]
         ])
         
-        cap = f"<a href='{qr_url}'>&#8203;</a><blockquote><b>💳 Pᴀʏᴍᴇɴᴛ Gᴀᴛᴇᴡᴀʏ</b>\n\n<b>Pʟᴀɴ:</b> {days} Dᴀʏs\n<b>Aᴍᴏᴜɴᴛ:</b> ₹{price}\n<b>UPI ID:</b> <code>{UPI_ID}</code>\n\n<i>Sᴄᴀɴ ᴛʜᴇ QR ᴄᴏᴅᴇ ᴀʙᴏᴠᴇ ᴏʀ ᴄᴏᴘʏ ᴛʜᴇ UPI ID ᴛᴏ ᴘᴀʏ. Oɴᴄᴇ ᴅᴏɴᴇ, ᴄʟɪᴄᴋ ᴛʜᴇ ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ ᴛᴏ sᴇɴᴅ ᴛʜᴇ sᴄʀᴇᴇɴsʜᴏᴛ.</i></blockquote>"
-        await query.message.edit_text(
-            text=cap,
-            reply_markup=ss_markup,
-            parse_mode=ParseMode.HTML,
-            link_preview_options=LinkPreviewOptions(is_disabled=False, prefer_large_media=True, show_above_text=True)
-        )
+        cap = f"<blockquote><b>💳 Pᴀʏᴍᴇɴᴛ Gᴀᴛᴇᴡᴀʏ</b>\n\n<b>Pʟᴀɴ:</b> {days} Dᴀʏs\n<b>Aᴍᴏᴜɴᴛ:</b> ₹{price}\n<b>UPI ID:</b> <code>{UPI_ID}</code>\n\n<i>Sᴄᴀɴ ᴛʜᴇ QR ᴄᴏᴅᴇ ᴀʙᴏᴠᴇ ᴏʀ ᴄᴏᴘʏ ᴛʜᴇ UPI ID ᴛᴏ ᴘᴀʏ. Oɴᴄᴇ ᴅᴏɴᴇ, ᴄʟɪᴄᴋ ᴛʜᴇ ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ ᴛᴏ sᴇɴᴅ ᴛʜᴇ sᴄʀᴇᴇɴsʜᴏᴛ.</i></blockquote>"
+        
+        # QR Code is sent as an image replacing the current photo
+        media = InputMediaPhoto(qr_url, caption=cap, parse_mode=ParseMode.HTML)
+        await query.message.edit_media(media=media, reply_markup=ss_markup)
         return
 
     elif data.startswith("send_ss_"):
@@ -226,24 +230,18 @@ async def callback_handler(client: Bot, query: CallbackQuery):
         _, target_user, btn_id, days = data.split("_")
         target_user = int(target_user)
         
-        if btn_id == "btn1":
-            chats_array, btn_name = BTN_1_DATA, BTN_1_NAME
-        elif btn_id == "btn2":
-            chats_array, btn_name = BTN_2_DATA, BTN_2_NAME
-        else:
-            chats_array, btn_name = BTN_3_DATA, BTN_3_NAME
+        if btn_id == "btn1": chats_array, btn_name = BTN_1_DATA, BTN_1_NAME
+        elif btn_id == "btn2": chats_array, btn_name = BTN_2_DATA, BTN_2_NAME
+        elif btn_id == "btn3": chats_array, btn_name = BTN_3_DATA, BTN_3_NAME
+        else: chats_array, btn_name = BTN_4_DATA, BTN_4_NAME
             
         working_chat_id = None
         working_link = None
         
-        # 🔄 DYNAMIC LINK GENERATOR & CHECKER
         for chat_item in chats_array:
             chat_id = chat_item["chat_id"] if isinstance(chat_item, dict) else chat_item
             try:
-                # Check if bot has access to the channel
                 await client.get_chat(chat_id)
-                
-                # Generate a fresh 1-member limit link automatically
                 invite = await client.create_chat_invite_link(chat_id=chat_id, member_limit=1)
                 working_chat_id = chat_id
                 working_link = invite.invite_link
