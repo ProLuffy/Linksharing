@@ -77,7 +77,7 @@ PLAN_3_PRICE = 3
 # Bot yahan check karega ki konsa link zinda (active) hai, jo ban hoga usko skip kardega
 # Format: {"chat_id": -100xxxx, "link": "https://t.me/+"} - Chat ID auto-kick aur link check ke liye zaruri hai.
 
-BTN_1_NAME = "🌟 Button 1 "
+BTN_1_NAME = "VIRAL MMS [DESI]"
 BTN_1_DATA = [
     {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
     {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
@@ -85,7 +85,7 @@ BTN_1_DATA = [
     {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"}
 ]
 
-BTN_2_NAME = "🌟 Button 2 (Naruto Pack)"
+BTN_2_NAME = "CORNHUB"
 BTN_2_DATA = [
     {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
     {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
@@ -93,7 +93,7 @@ BTN_2_DATA = [
     {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"}
 ]
 
-BTN_3_NAME = "🌟 Button 3 (Sasuke Pack)"
+BTN_3_NAME = "ONLYFAN/STRIPCHAT"
 BTN_3_DATA = [
     {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
     {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
@@ -101,6 +101,13 @@ BTN_3_DATA = [
     {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"}
 ]
 
+BTN_4_NAME = "ASIAN/JAV/KOREAN"
+BTN_4_DATA = [
+    {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
+    {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
+    {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
+    {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"}
+]
 
 try:
     ADMINS = []
