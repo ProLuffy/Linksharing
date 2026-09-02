@@ -1,224 +1,70 @@
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+<h2 align="center">
+──「 ᴘʀᴇᴍɪᴜᴍ sᴜʙsᴄʀɪᴘᴛɪᴏɴ ʙᴏᴛ 」──
+</h2>
 <p align="center">
-  <img src="https://user-images.githubusercontent.com/73097560/115834477-dbab4500-a447-11eb-908a-139a6edaec5c.gif" />
+<img src="[https://files.catbox.moe/bvwsb0.jpg](https://files.catbox.moe/bvwsb0.jpg)">
 </p>
-
-<div align="center">
-  <table>
-    <tr>
-      <td align="center">
-        <img src="https://telegra.ph/file/64d61b1f3933fbc18925e-4ba9274225dadacc17.jpg" width="90px" style="border-radius: 50%;" />
-      </td>
-      <td>
-        <img src="https://readme-typing-svg.herokuapp.com?color=00BFFF&width=600&lines=Hey+There,+This+is+ChannelPostBot+%F0%9F%A5%80+%E2%9D%97%EF%B8%8F" />
-      </td>
-    </tr>
-  </table>
-</div>
-
+ᴀᴠᴀɪʟᴀʙʟᴇ ᴏɴ ᴛᴇʟᴇɢʀᴀᴍ ᴀs ʏᴏᴜʀ ʙᴏᴛ ɴᴀᴍᴇ
 <p align="center">
-  <img src="https://komarev.com/ghpvc/?username=ChannelPostBot&style=flat-square" />
+<b>𝗗𝗘𝗣𝗟𝗢𝗬𝗠𝗘𝗡𝗧 𝗠𝗘𝗧𝗛𝗢𝗗𝗦</b>
 </p>
-
-<h1 align="center">
-  <img src="https://readme-typing-svg.herokuapp.com?color=FF69B4&width=500&lines=Welcome+to+PostBot;Your+Ultimate+Channel+Manager" />
-</h1>
-
-<p align="center">
-  <a href="https://t.me/i_killed_my_clan">
-    <img src="https://telegra.ph/file/86ee10d05289af41720e9-51ee4d6108f7131e02.jpg" width="600">
-  </a>
-</p>
-
-<p align="center">
-  <a href="https://t.me/i_killed_my_clan"><img src="https://img.shields.io/badge/Try%20Bot-@postyflix-blue?style=for-the-badge&logo=telegram"/></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/yourusername/ChannelPostBot/stargazers"><img src="https://img.shields.io/github/stars/yourusername/ChannelPostBot?style=flat-square"/></a>
-  <a href="https://github.com/yourusername/ChannelPostBot/network/members"><img src="https://img.shields.io/github/forks/yourusername/ChannelPostBot?style=flat-square"/></a>
-  <a href="https://github.com/yourusername/ChannelPostBot/issues"><img src="https://img.shields.io/github/issues/yourusername/ChannelPostBot?style=flat-square"/></a>
-  <a href="https://github.com/yourusername/ChannelPostBot/commits/main"><img src="https://img.shields.io/github/last-commit/yourusername/ChannelPostBot?style=flat-square"/></a>
-  <a href="https://img.shields.io/badge/CI-Status-grey?style=flat-square"><img src="https://img.shields.io/badge/CI-Status-grey?style=flat-square"/></a>
-</p>
-
-## 🌟 What is Channel Post Bot?
-
-**Channel Post Bot** is an advanced, professional Telegram bot engineered to handle all your channel management and automated posting needs. 
-
-Built with scalability in mind, it provides a powerful experience for admins to schedule posts, manage multiple networks, and execute bulk broadcasting with robust queue systems. Features include multi-media support, auto-deletion, watermarking, and comprehensive admin statistics.
-
-## 🚀 Features
-
-<table>
-<tr>
-<td>
-  <img src="https://telegra.ph/file/6478c4b60d9164beb39d2-14a358dcdc0a18b5a5.jpg" width="300" />
-</td>
-<td>
-
-| 🌟 Feature                | 🔎 Description                              |
-| ------------------------- | ------------------------------------------- |
-| 📢 Channel Management     | Add, remove, and monitor unlimited channels |
-| ⏰ Auto Post Scheduler    | Daily, weekly, monthly & custom time posting|
-| 📦 Bulk Broadcasting      | Send media/text to all channels in one click|
-| 📂 Universal Media        | Text, Photo, Video, GIF, Audio, Document    |
-| 🔒 Post Settings          | Pin, Auto-Delete, Silent Post, Protect Content|
-| 🔄 Robust Queue System    | Delay between posts, auto-retry on failure  |
-| ⚙️ Automation Tools      | Auto-caption, Auto-hashtag, URL shortener   |
-| 📊 Admin Dashboard        | Real-time logs, stats, and storage usage    |
-
-</td>
-</tr>
-</table>
-
-## 🛠️ Commands
-
-### 📝 Post & Schedule Management
-- <b>`/schedule`</b> — Schedule a new post
-- <b>`/bulkpost`</b> — Start bulk broadcasting to all networks
-- <b>`/queue`</b> — Check the current active posting queue
-- <b>`/broadcast`</b> — Send a broadcast to bot users
-
-### 📢 Channel Management (Admins)
-- <b>`/addchannel`</b> — Connect a new channel to the bot
-- <b>`/removechannel`</b> — Disconnect a channel
-- <b>`/channels`</b> — List all connected channels and their details
-- <b>`/settings`</b> — Configure post settings (auto-delete, notifications)
-
-### 🎛️ Admin Commands (Owner)
-- <b>`/start`</b> — Initialize the bot
-- <b>`/admins`</b> — Manage bot administrators and permissions
-- <b>`/logs`</b> — View success/failure posting logs
-- <b>`/stats`</b> — Show bot performance and uptime statistics
-- <b>`/cancel`</b> — Cancel any current ongoing operation
-
-## 🔑 Environment Variables
-
-Below are the required environment variables for deployment.
-
-''' env
-API_ID=              # Required - Get from [https://my.telegram.org](https://my.telegram.org)
-API_HASH=            # Required - From [https://my.telegram.org](https://my.telegram.org)
-BOT_TOKEN=           # Required - Get from @BotFather
-OWNER_ID=            # Required - Your Telegram user ID
-ADMINS=              # Optional - Admin user IDs (space separated)
-DB_URL=              # Required - PostgreSQL/MongoDB connection string
-TIMEZONE=            # Optional - E.g., Asia/Kolkata (Default: UTC) '''
-
-⚠️ Never expose raw credentials or tokens in public repos. Use safe paste services like Pastebin.
-
-<details>
-<summary><b>Where do I get each key?</b></summary>
-
-
-<table>
-<thead>
-<tr>
-<th>Key</th>
-<th>Where to Get It</th>
-<th>Notes</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>API_ID</code> & <code>API_HASH</code></td>
-<td><a href="https://my.telegram.org" target="_blank">my.telegram.org</a></td>
-<td>Needed for the core client connection.</td>
-</tr>
-<tr>
-<td><code>BOT_TOKEN</code></td>
-<td><a href="https://t.me/BotFather" target="_blank">@BotFather</a></td>
-<td>Keep private. Used to authenticate the bot.</td>
-</tr>
-<tr>
-<td><code>OWNER_ID</code></td>
-<td><b>@userinfobot</b> or <b>@getmyid_bot</b></td>
-<td>Required for owner-only commands.</td>
-</tr>
-<tr>
-<td><code>DB_URL</code></td>
-<td><a href="https://www.mongodb.com/" target="_blank">MongoDB</a> / Supabase</td>
-<td>Required for saving scheduled posts and channel data.</td>
-</tr>
-</tbody>
-</table>
-
+<h3 align="center">
+─「 ᴅᴇᴩʟᴏʏ ᴏɴ ʜᴇʀᴏᴋᴜ 」─
+</h3>
+<p align="center"><a href="[https://dashboard.heroku.com/new?template=https://github.com/YourUsername/YourRepo](https://dashboard.heroku.com/new?template=https://github.com/YourUsername/YourRepo)"> <img src="[https://img.shields.io/badge/Deploy%20On%20Heroku-black?style=for-the-badge&logo=heroku](https://img.shields.io/badge/Deploy%20On%20Heroku-black?style=for-the-badge&logo=heroku)" width="220" height="38.45"/></a></p>
+<h3 align="center">
+─「 ᴅᴇᴘʟᴏʏ ᴏɴ ᴋᴏʏᴇʙ 」─
+</h3>
+<p align="center"><a href="[https://app.koyeb.com/deploy?type=git&https://github.com/YourUsername/YourRepo=&branch=main&name=SubscriptionBot](https://app.koyeb.com/deploy?type=git&https://github.com/YourUsername/YourRepo=&branch=main&name=SubscriptionBot)"> <img src="[https://img.shields.io/badge/Deploy%20On%20Koyeb-black?style=for-the-badge&logo=Koyeb](https://img.shields.io/badge/Deploy%20On%20Koyeb-black?style=for-the-badge&logo=Koyeb)" width="220" height="38.45"/></a></p>
+</h3>
+ғᴇᴀᴛᴜʀᴇs
+ * Fully Automated Verification: Accept/Reject payment screenshots directly from a Log Channel.
+ * Premium Emoji Integration: Supports Telegram Premium <emoji> tags and icon_custom_emoji_id in buttons for a VIP layout.
+ * Dynamic Unique Links: Auto-generates fresh, 1-use invite links upon payment approval.
+ * Anti-Leak & Anti-Forward: Protects content so links cannot be forwarded. Leaving the channel burns the link.
+ * Auto-Kick & Expiry Management: Automatically kicks users and revokes access when their subscription duration ends.
+ * Smart Hybrid UI: 2x2 grid layout for pricing plans to ensure the original image ratio remains perfect and uncropped.
+ * Channel Backup Recovery: /recover system to securely deliver new links to active subscribers if the main channel is banned.
+ * Built-in QR Generator: Dynamically creates UPI QR codes with exact pricing via QuickChart API.
+<details><summary><b> - ᴅᴇᴘʟᴏʏᴍᴇɴᴛ ᴠᴀʀɪᴀʙʟᴇs :</summary>
+ᴅᴇᴘʟᴏʏᴍᴇɴᴛ ᴠᴀʀɪᴀʙʟᴇs
+- [x] APP_ID - Get it from my.telegram.org
+- [x] API_HASH - Get it from my.telegram.org
+- [x] TG_BOT_TOKEN - Get it from @BotFather (Owner MUST have Telegram Premium for custom emojis)
+- [x] ADMINS - Admin user IDs (e.g., 12345678 89674523)
+- [x] LOG_CHANNEL - Private channel ID where payment screenshots will be sent
+- [x] UPI_ID - Your exact UPI ID for receiving payments
+- [x] DB_URI - MongoDB URL from MongoDB Atlas
 
 </details>
-
-☕ VPS Setup Guide (Ubuntu/Debian)
-<img src="https://img.shields.io/badge/Show%20/Hide-VPS%20Steps-0ea5e9?style=for-the-badge" alt="Toggle VPS Steps"/>
-<div align="left">
-<details>
-🎵 Deploy PostBot on VPS
-
-# Step 1: Update & Install Dependencies
-sudo apt update && sudo apt upgrade -y
-sudo apt install -y git curl python3-pip python3-venv tmux
-
-# Step 2: Clone & Setup
-git clone [https://github.com/yourusername/professional-telegram-post-bot.git](https://github.com/yourusername/professional-telegram-post-bot.git)
-cd professional-telegram-post-bot
-tmux new -s postbot
-
-# Inside tmux:
-python3 -m venv venv
-source venv/bin/activate
-pip install -U pip && pip install -r requirements.txt
-
-# Create .env file with your environment variables
-nano .env
-
-# Run the bot
-python3 main.py
-
-### Useful Commands
-tmux detach                      # Use Ctrl+B, then D (Leaves bot running in background)
-tmux attach-session -t postbot   # Reattach to check logs
-tmux kill-session -t postbot     # Stop the bot
-
+<details><summary><b> - ᴄᴏᴍᴍᴍᴀɴᴅs :</summary>
+📋 ʙᴏᴛ ᴄᴏᴍᴍᴀɴᴅs & ғᴇᴀᴛᴜʀᴇs
+ᴜsᴇʀ ᴄᴏᴍᴍᴀɴᴅs
+ * /start — Opens the premium subscription menu with VIP pricing and plans.
+ᴀᴅᴍɪɴ ᴄᴏᴍᴍᴀɴᴅs (ᴏᴡɴᴇʀ/ᴀᴅᴍɪɴs ᴏɴʟʏ)
+ * /broadcast — Broadcast a replied message to all registered bot users.
+ * /recover <btn_id> — Emergency command! If a channel gets banned, add the new channel ID to config.py and run this (e.g., /recover btn1). It generates and DMs a new 1-use link ONLY to users with active subscriptions.
+ᴀᴅᴍɪɴ ᴘᴀɴᴇʟ ᴀᴄᴛɪᴏɴs (ɪɴ ʟᴏɢ ᴄʜᴀɴɴᴇʟ)
+ * ✅ Accept — Approves the user's screenshot, generates a 1-member limit link, and DMs them. Starts the auto-kick timer.
+ * ❌ Reject — Rejects the payment and notifies the user.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 </details>
-</div>
-
-🐳 Docker Deployment
-<img src="https://img.shields.io/badge/Show%20/Hide-Docker%20Steps-10b981?style=for-the-badge" alt="Toggle Docker Steps"/>
-<div align="left">
-<details>
-### Step 1: Clone Repo
-git clone [https://github.com/yourusername/professional-telegram-post-bot.git](https://github.com/yourusername/professional-telegram-post-bot.git)
-cd professional-telegram-post-bot
-
-### Step 2: Setup Environment
-nano .env
-
-### Step 3: Use Docker Compose
-docker-compose up -d --build
-
-### Step 4: Manage Container
-docker-compose logs -f           # View real-time logs
-docker-compose stop              # Stop the bot
-docker-compose start             # Start the bot
-docker-compose down              # Remove containers entirely
-
-</details>
-</div>
-
-☁️ Quick Deploy
-| Platform | Deploy Link |
-|---|---|
-| 🌍 Heroku Deploy | <a href="http://dashboard.heroku.com/new?template=https://github.com/codeflix-bots/ChannelPostBot"><img src="https://img.shields.io/badge/Deploy%20to-Heroku-purple?style=for-the-badge&logo=heroku"/></a> |
-| 🚂 Railway Deploy | <a href="https://railway.app/new"><img src="https://img.shields.io/badge/Deploy%20to-Railway-black?style=for-the-badge&logo=railway"/></a> |
-| ☁️ Render Deploy | <a href="https://render.com/deploy"><img src="https://img.shields.io/badge/Deploy%20to-Render-46E3B7?style=for-the-badge&logo=render"/></a> |
-💬 Community & Support
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+<h3 align="center">
+─「 sᴜᴩᴩᴏʀᴛ 」─
+</h3>
 <p align="center">
-<a href="https://t.me/codeflixsupport">
-<img src="https://img.shields.io/badge/Support_Group-Telegram-0088cc?style=for-the-badge&logo=telegram&logoColor=white" />
-</a>
-<a href="https://t.me/codeflix_bots">
-<img src="https://img.shields.io/badge/Updates_Channel-Telegram-6A5ACD?style=for-the-badge&logo=telegram&logoColor=white" />
-</a>
+<a href="[https://telegram.me/YourSupportGroup](https://telegram.me/YourSupportGroup)"><img src="[https://img.shields.io/badge/-Support%20Group-blue.svg?style=for-the-badge&logo=Telegram](https://img.shields.io/badge/-Support%20Group-blue.svg?style=for-the-badge&logo=Telegram)"></a>
 </p>
-
-🔖 Credits
- * <b> ᴄʀᴀғᴛᴇᴅ ᴡɪᴛʜ ᴘᴀssɪᴏɴ ʙʏ ᴏʙɪᴛᴏ & ᴄᴏᴅᴇғʟɪx </b>
-
+<p align="center">
+<a href="[https://telegram.me/YourSupportChannel](https://telegram.me/YourSupportChannel)"><img src="[https://img.shields.io/badge/-Support%20Channel-blue.svg?style=for-the-badge&logo=Telegram](https://img.shields.io/badge/-Support%20Channel-blue.svg?style=for-the-badge&logo=Telegram)"></a>
+</p>
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+<h3 align="center">
+─「 ᴄʀᴇᴅɪᴛs 」─
+</h3>
+ * [ʏᴏᴜʀ ɴᴀᴍᴇ] ➻ [ʙᴀsᴇ ᴄᴏᴅᴇ & ɪᴅᴇᴀ]
+ * [ᴋᴜʀɪɢʀᴀᴍ/ᴘʏʀᴏɢʀᴀᴍ] ➻ [ᴀᴘɪ ᴡʀᴀᴘᴘᴇʀ]
+ᴀɴᴅ ᴀʟʟ ᴛʜᴇ ᴄᴏɴᴛʀɪʙᴜᴛᴏʀs ᴡʜᴏ ʜᴇʟᴩᴇᴅ ɪɴ ᴍᴀᴋɪɴɢ ᴛʜɪs sᴜʙsᴄʀɪᴘᴛɪᴏɴ ʙᴏᴛ ᴜsᴇғᴜʟ & ᴩᴏᴡᴇʀғᴜʟ 🖤
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
