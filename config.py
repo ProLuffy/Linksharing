@@ -93,7 +93,7 @@ BTN_2_DATA = [
     {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"}
 ]
 
-BTN_3_NAME = "ONLYFAN/STRIPCHAT"
+BTN_3_NAME = "ONLYFAN"
 BTN_3_DATA = [
     {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
     {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
@@ -101,7 +101,7 @@ BTN_3_DATA = [
     {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"}
 ]
 
-BTN_4_NAME = "ASIAN/JAV/KOREAN"
+BTN_4_NAME = "ASIAN/JAV"
 BTN_4_DATA = [
     {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
     {"chat_id": -1003693002045, "link": "https://t.me/+2e9g7p1eV_xiMjY1"},
