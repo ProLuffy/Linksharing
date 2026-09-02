@@ -64,15 +64,12 @@ class Button(PyroButton):
                          style=style)
 
 def main_menu_markup():
+    # Buttons back to original layout (1 per line) to fix Telegram cropping the photo
     return InlineKeyboardMarkup([
-        [
-            Button(BTN_1_NAME, callback_data="buy_btn1", icon_custom_emoji_id=5116414868357907335),
-            Button(BTN_2_NAME, callback_data="buy_btn2", icon_custom_emoji_id=5123230779593196220)
-        ],
-        [
-            Button(BTN_3_NAME, callback_data="buy_btn3", icon_custom_emoji_id=5256186332669035163),
-            Button(BTN_4_NAME, callback_data="buy_btn4", icon_custom_emoji_id=5085022089103016925)
-        ],
+        [Button(BTN_1_NAME, callback_data="buy_btn1", icon_custom_emoji_id=5116414868357907335)],
+        [Button(BTN_2_NAME, callback_data="buy_btn2", icon_custom_emoji_id=5123230779593196220)],
+        [Button(BTN_3_NAME, callback_data="buy_btn3", icon_custom_emoji_id=5256186332669035163)],
+        [Button(BTN_4_NAME, callback_data="buy_btn4", icon_custom_emoji_id=5085022089103016925)],
         [Button("Cʟᴏsᴇ", callback_data="close", style=ButtonStyle.DANGER, icon_custom_emoji_id=4916105371858240403)]
     ])
 
@@ -91,6 +88,7 @@ async def start_command(client: Bot, message: Message):
     if message.from_user.id in user_states:
         del user_states[message.from_user.id]
     
+    # Sends photo with 100% original catbox ratio
     await message.reply_photo(
         photo=random.choice(PICS),
         caption=START_MSG,
@@ -116,7 +114,6 @@ async def handle_screenshot(client: Bot, message: Message):
 
     current_time = datetime.datetime.now().strftime("%d-%b-%Y %I:%M %p")
     
-    # --- 🔥 VIP LOG CHANNEL CAPTION 🔥 ---
     log_caption = (
         f"<emoji id=\"5472180551517477902\">📸</emoji> <b>𝐍𝐞𝐰 𝐏𝐚𝐲𝐦𝐞𝐧𝐭 𝐕𝐞𝐫𝐢𝐟𝐢𝐜𝐚𝐭𝐢𝐨𝐧</b>\n\n"
         f"<emoji id=\"5384115975144616620\">👤</emoji> <b>𝐔𝐬𝐞𝐫:</b> {message.from_user.mention} (<code>{user_id}</code>)\n"
@@ -141,8 +138,6 @@ async def handle_screenshot(client: Bot, message: Message):
             reply_markup=admin_markup,
             parse_mode=ParseMode.HTML
         )
-        
-        # --- 🔥 SUCCESS MSG ---
         await message.reply_text(
             f"<emoji id=\"5116414868357907335\">✅</emoji> <b>𝐒𝐜𝐫𝐞𝐞𝐧𝐬𝐡𝐨𝐭 𝐒𝐞𝐧𝐭 𝐭𝐨 𝐀𝐝𝐦𝐢𝐧𝐬!</b>\n"
             f"<emoji id=\"5406745015365943482\">⏳</emoji> <i>Please wait for verification.</i>", 
@@ -158,7 +153,6 @@ async def kick_user_after_delay(client, chat_id, user_id, delay_seconds, btn_nam
         await client.ban_chat_member(chat_id, user_id)
         await client.unban_chat_member(chat_id, user_id)
         
-        # --- 🔥 VIP EXPIRED MSG ---
         await client.send_message(
             chat_id=user_id,
             text=(
@@ -209,7 +203,7 @@ async def callback_handler(client: Bot, query: CallbackQuery):
 
     elif data.startswith("qr_"):
         _, btn_id, days, price = data.split("_")
-        qr_url = f"https://quickchart.io/qr?text=upi://pay?pa={UPI_ID}%26pn=Admin%26am={price}%26cu=INR&size=400x400"
+        qr_url = f"https://quickchart.io/qr?text=upi://pay?pa={UPI_ID}%26pn=Admin%26am={price}%26cu=INR&size=500x500"
         
         ss_markup = InlineKeyboardMarkup([
             [Button("Sᴇɴᴅ Pᴀʏᴍᴇɴᴛ Sᴄʀᴇᴇnsʜᴏᴛ", callback_data=f"send_ss_{btn_id}_{days}_{price}", style=ButtonStyle.PRIMARY, icon_custom_emoji_id=5382357040008021292)],
@@ -235,7 +229,6 @@ async def callback_handler(client: Bot, query: CallbackQuery):
         await query.message.delete()
         user_states[user_id] = {"btn_id": btn_id, "days": days, "price": price}
         
-        # --- 🔥 VIP ASK SS MSG ---
         await client.send_message(
             chat_id=chat.id,
             text=(
@@ -287,7 +280,6 @@ async def callback_handler(client: Bot, query: CallbackQuery):
         await query.message.edit_caption(caption=f"{query.message.caption}\n\n<emoji id=\"5116414868357907335\">✅</emoji> <b>ACCEPTED & LINK GENERATED (1 MIN TEST)</b>\n<i>Chat ID: {working_chat_id}</i>")
         
         try:
-            # --- 🔥 VIP LINK DELIVERY MSG ---
             await client.send_message(
                 chat_id=target_user,
                 text=(
