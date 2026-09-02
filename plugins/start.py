@@ -64,12 +64,16 @@ class Button(PyroButton):
                          style=style)
 
 def main_menu_markup():
-    # Buttons back to original layout (1 per line) to fix Telegram cropping the photo
+    # 🔥 FIXED: Buttons are now perfectly aligned Side-by-Side (2x2 Grid)
     return InlineKeyboardMarkup([
-        [Button(BTN_1_NAME, callback_data="buy_btn1", icon_custom_emoji_id=5116414868357907335)],
-        [Button(BTN_2_NAME, callback_data="buy_btn2", icon_custom_emoji_id=5123230779593196220)],
-        [Button(BTN_3_NAME, callback_data="buy_btn3", icon_custom_emoji_id=5256186332669035163)],
-        [Button(BTN_4_NAME, callback_data="buy_btn4", icon_custom_emoji_id=5085022089103016925)],
+        [
+            Button(BTN_1_NAME, callback_data="buy_btn1", icon_custom_emoji_id=5116414868357907335),
+            Button(BTN_2_NAME, callback_data="buy_btn2", icon_custom_emoji_id=5123230779593196220)
+        ],
+        [
+            Button(BTN_3_NAME, callback_data="buy_btn3", icon_custom_emoji_id=5256186332669035163),
+            Button(BTN_4_NAME, callback_data="buy_btn4", icon_custom_emoji_id=5085022089103016925)
+        ],
         [Button("Cʟᴏsᴇ", callback_data="close", style=ButtonStyle.DANGER, icon_custom_emoji_id=4916105371858240403)]
     ])
 
@@ -88,7 +92,7 @@ async def start_command(client: Bot, message: Message):
     if message.from_user.id in user_states:
         del user_states[message.from_user.id]
     
-    # Sends photo with 100% original catbox ratio
+    # Send photo properly so it retains the original aspect ratio
     await message.reply_photo(
         photo=random.choice(PICS),
         caption=START_MSG,
@@ -138,6 +142,7 @@ async def handle_screenshot(client: Bot, message: Message):
             reply_markup=admin_markup,
             parse_mode=ParseMode.HTML
         )
+        
         await message.reply_text(
             f"<emoji id=\"5116414868357907335\">✅</emoji> <b>𝐒𝐜𝐫𝐞𝐞𝐧𝐬𝐡𝐨𝐭 𝐒𝐞𝐧𝐭 𝐭𝐨 𝐀𝐝𝐦𝐢𝐧𝐬!</b>\n"
             f"<emoji id=\"5406745015365943482\">⏳</emoji> <i>Please wait for verification.</i>", 
