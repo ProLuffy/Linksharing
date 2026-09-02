@@ -64,7 +64,6 @@ class Button(PyroButton):
                          style=style)
 
 def main_menu_markup():
-    # 2 buttons per row layout + 4th button added
     return InlineKeyboardMarkup([
         [
             Button(BTN_1_NAME, callback_data="buy_btn1", icon_custom_emoji_id=5116414868357907335),
@@ -83,7 +82,7 @@ def plans_markup(btn_id):
         [Button(f"{PLAN_2_DAYS} Dᴀʏs - ₹{PLAN_2_PRICE}", callback_data=f"qr_{btn_id}_{PLAN_2_DAYS}_{PLAN_2_PRICE}", icon_custom_emoji_id=5085022089103016925)],
         [Button(f"Lɪғᴇᴛɪᴍᴇ - ₹{PLAN_3_PRICE}", callback_data=f"qr_{btn_id}_{PLAN_3_DAYS}_{PLAN_3_PRICE}", icon_custom_emoji_id=4913497231492908158)],
         [Button("Bᴀᴄᴋ", callback_data="start_menu", icon_custom_emoji_id=5116275208906343429), 
-         Button("Cʟᴏsᴇ", callback_data="close", style=ButtonStyle.DANGER)]
+         Button("Cʟᴏsᴇ", callback_data="close", style=ButtonStyle.DANGER, icon_custom_emoji_id=4916105371858240403)]
     ])
 
 @Bot.on_message(filters.command("start") & filters.private)
@@ -92,7 +91,6 @@ async def start_command(client: Bot, message: Message):
     if message.from_user.id in user_states:
         del user_states[message.from_user.id]
     
-    # Normal photo send
     await message.reply_photo(
         photo=random.choice(PICS),
         caption=START_MSG,
@@ -118,13 +116,14 @@ async def handle_screenshot(client: Bot, message: Message):
 
     current_time = datetime.datetime.now().strftime("%d-%b-%Y %I:%M %p")
     
+    # --- 🔥 VIP LOG CHANNEL CAPTION 🔥 ---
     log_caption = (
-        f"<blockquote><b>🧾 Nᴇᴡ Pᴀʏᴍᴇɴᴛ Vᴇʀɪғɪᴄᴀᴛɪᴏɴ</b>\n\n"
-        f"<b>👤 Usᴇʀ:</b> {message.from_user.mention} (<code>{user_id}</code>)\n"
-        f"<b>⏰ Tɪᴍᴇ:</b> {current_time}\n"
-        f"<b>📦 Pʟᴀɴ:</b> {days} Dᴀʏs\n"
-        f"<b>💰 Aᴍᴏᴜɴᴛ:</b> ₹{price}\n"
-        f"<b>🛒 Iᴛᴇᴍ:</b> {btn_name}</blockquote>"
+        f"<emoji id=\"5472180551517477902\">📸</emoji> <b>𝐍𝐞𝐰 𝐏𝐚𝐲𝐦𝐞𝐧𝐭 𝐕𝐞𝐫𝐢𝐟𝐢𝐜𝐚𝐭𝐢𝐨𝐧</b>\n\n"
+        f"<emoji id=\"5384115975144616620\">👤</emoji> <b>𝐔𝐬𝐞𝐫:</b> {message.from_user.mention} (<code>{user_id}</code>)\n"
+        f"<emoji id=\"6219549292458150316\">⏰</emoji> <b>𝐓𝐢𝐦𝐞:</b> {current_time}\n"
+        f"<emoji id=\"5406745015365943482\">📦</emoji> <b>𝐏𝐥𝐚𝐧:</b> {days} Dᴀʏs\n"
+        f"<emoji id=\"5379872186678914958\">💰</emoji> <b>𝐀𝐦𝐨𝐮𝐧𝐭:</b> ₹{price}\n"
+        f"<emoji id=\"6248772353019355067\">🛒</emoji> <b>𝐈𝐭𝐞𝐦:</b> {btn_name}"
     )
     
     admin_markup = InlineKeyboardMarkup([
@@ -142,19 +141,31 @@ async def handle_screenshot(client: Bot, message: Message):
             reply_markup=admin_markup,
             parse_mode=ParseMode.HTML
         )
-        await message.reply_text("✅ <b>Sᴄʀᴇᴇnsʜᴏᴛ Sᴇɴᴛ ᴛᴏ Aᴅᴍɪɴs!</b>\n<i>Pʟᴇᴀsᴇ ᴡᴀɪᴛ ғᴏʀ ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ.</i>", parse_mode=ParseMode.HTML)
+        
+        # --- 🔥 SUCCESS MSG ---
+        await message.reply_text(
+            f"<emoji id=\"5116414868357907335\">✅</emoji> <b>𝐒𝐜𝐫𝐞𝐞𝐧𝐬𝐡𝐨𝐭 𝐒𝐞𝐧𝐭 𝐭𝐨 𝐀𝐝𝐦𝐢𝐧𝐬!</b>\n"
+            f"<emoji id=\"5406745015365943482\">⏳</emoji> <i>Please wait for verification.</i>", 
+            parse_mode=ParseMode.HTML
+        )
         del user_states[user_id]
     except Exception as e:
-        await message.reply_text(f"❌ <b>Eʀʀᴏʀ:</b> Bot could not send the screenshot to the Log Channel.\n\n<code>{e}</code>", parse_mode=ParseMode.HTML)
+        await message.reply_text(f"<emoji id=\"5116275208906343429\">❌</emoji> <b>𝐄𝐫𝐫𝐨𝐫:</b> Bot could not send the screenshot to Log Channel.\n\n<code>{e}</code>", parse_mode=ParseMode.HTML)
 
 async def kick_user_after_delay(client, chat_id, user_id, delay_seconds, btn_name):
     await asyncio.sleep(delay_seconds)
     try:
         await client.ban_chat_member(chat_id, user_id)
         await client.unban_chat_member(chat_id, user_id)
+        
+        # --- 🔥 VIP EXPIRED MSG ---
         await client.send_message(
             chat_id=user_id,
-            text=f"⚠️ <b>Sᴜʙsᴄʀɪᴘᴛɪᴏɴ Exᴘɪʀᴇᴅ!</b>\n\nYᴏᴜʀ ᴀᴄᴄᴇss ᴛᴏ <b>{btn_name}</b> ʜᴀs ʙᴇᴇɴ ʀᴇᴠᴏᴋᴇᴅ.\n\n<i>Pʟᴇᴀsᴇ ʀᴇɴᴇᴡ ʏᴏᴜʀ ᴘʟᴀɴ ᴛᴏ ɢᴇᴛ ᴀᴄᴄᴇss ᴀɢᴀɪɴ.</i>",
+            text=(
+                f"<emoji id=\"5440660757194744323\">⚠️</emoji> <b>𝐒𝐮𝐛𝐬𝐜𝐫𝐢𝐩𝐭𝐢𝐨𝐧 𝐄𝐱𝐩𝐢𝐫𝐞𝐝!</b>\n\n"
+                f"Your access to <b>{btn_name}</b> has been revoked.\n\n"
+                f"<emoji id=\"5384115975144616620\">♻️</emoji> <i>Please renew your plan to get access again.</i>"
+            ),
             parse_mode=ParseMode.HTML
         )
     except Exception as e:
@@ -173,19 +184,25 @@ async def callback_handler(client: Bot, query: CallbackQuery):
         if user_id in user_states:
             del user_states[user_id]
         
-        # Replace media with original catbox photo
         media = InputMediaPhoto(random.choice(PICS), caption=START_MSG, parse_mode=ParseMode.HTML)
         await query.message.edit_media(media=media, reply_markup=main_menu_markup())
         return
 
     elif data.startswith("buy_"):
         btn_id = data.split("_")[1] 
-        if btn_id == "btn1": btn_name = BTN_1_NAME
-        elif btn_id == "btn2": btn_name = BTN_2_NAME
-        elif btn_id == "btn3": btn_name = BTN_3_NAME
-        else: btn_name = BTN_4_NAME
         
-        cap = f"<blockquote><b>🛒 Yᴏᴜ Sᴇʟᴇᴄᴛᴇᴅ: {btn_name}</b>\n\nCʜᴏᴏsᴇ ʏᴏᴜʀ sᴜʙsᴄʀɪᴘᴛɪᴏɴ ᴘʟᴀɴ ʙᴇʟᴏᴡ:</blockquote>"
+        cap = (
+            f"<b><emoji id=\"5258391252914676042\">😀</emoji> Premium Content Included:</b>\n"
+            f"<emoji id=\"6219525412439984045\">😀</emoji> Instagram Viral Videos\n"
+            f"<emoji id=\"6222029992553875665\">😀</emoji> Viral Demand Videos\n"
+            f"<emoji id=\"6219618059179526172\">😀</emoji> Paki Collection\n"
+            f"<emoji id=\"6219826747345471627\">😀</emoji> Snapchat Videos\n"
+            f"<emoji id=\"6219909202127620214\">😀</emoji> Tango Live\n"
+            f"<emoji id=\"6219549292458150316\">😀</emoji> ...and many more exclusive updates!\n\n"
+            f"<emoji id=\"5384115975144616620\">😀</emoji> <b>Best membership in the whole market!</b>\n\n"
+            f"<emoji id=\"4916105371858240403\">😀</emoji> <b>Choose Your Plan Duration Below:</b> <emoji id=\"5406745015365943482\">😀</emoji>"
+        )
+        
         media = InputMediaPhoto(random.choice(PICS), caption=cap, parse_mode=ParseMode.HTML)
         await query.message.edit_media(media=media, reply_markup=plans_markup(btn_id))
         return
@@ -199,9 +216,16 @@ async def callback_handler(client: Bot, query: CallbackQuery):
             [Button("Bᴀᴄᴋ", callback_data=f"buy_{btn_id}", icon_custom_emoji_id=5116275208906343429)]
         ])
         
-        cap = f"<blockquote><b>💳 Pᴀʏᴍᴇɴᴛ Gᴀᴛᴇᴡᴀʏ</b>\n\n<b>Pʟᴀɴ:</b> {days} Dᴀʏs\n<b>Aᴍᴏᴜɴᴛ:</b> ₹{price}\n<b>UPI ID:</b> <code>{UPI_ID}</code>\n\n<i>Sᴄᴀɴ ᴛʜᴇ QR ᴄᴏᴅᴇ ᴀʙᴏᴠᴇ ᴏʀ ᴄᴏᴘʏ ᴛʜᴇ UPI ID ᴛᴏ ᴘᴀʏ. Oɴᴄᴇ ᴅᴏɴᴇ, ᴄʟɪᴄᴋ ᴛʜᴇ ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ ᴛᴏ sᴇɴᴅ ᴛʜᴇ sᴄʀᴇᴇɴsʜᴏᴛ.</i></blockquote>"
+        cap = (
+            f"<emoji id=\"5264895611517300926\">🏦</emoji> <b>𝐏𝐚𝐲 & 𝐀𝐜𝐭𝐢𝐯𝐚𝐭𝐞 𝐘𝐨𝐮𝐫 𝐏𝐥𝐚𝐧</b>\n\n"
+            f"<emoji id=\"5379872186678914958\">💰</emoji> <b>𝐏𝐚𝐲 𝐄𝐱𝐚𝐜𝐭𝐥𝐲:</b> ₹{price}.00\n"
+            f"<emoji id=\"6248772353019355067\">👛</emoji> <b>𝐔𝐏𝐈 𝐈𝐃:</b> <code>{UPI_ID}</code>\n\n"
+            f"<b>𝐂𝐨𝐦𝐩𝐥𝐞𝐭𝐞 𝐭𝐡𝐞𝐬𝐞 𝟐 𝐬𝐢𝐦𝐩𝐥𝐞 𝐬𝐭𝐞𝐩𝐬:</b>\n\n"
+            f"<emoji id=\"5440410042773824003\">🔳</emoji> Scan the QR code or use the UPI ID.\n\n"
+            f"<emoji id=\"5472180551517477902\">📸</emoji> Send the payment screenshot.\n\n"
+            f"<emoji id=\"5440660757194744323\">‼️</emoji> Make sure to send the payment screenshot."
+        )
         
-        # QR Code is sent as an image replacing the current photo
         media = InputMediaPhoto(qr_url, caption=cap, parse_mode=ParseMode.HTML)
         await query.message.edit_media(media=media, reply_markup=ss_markup)
         return
@@ -211,18 +235,22 @@ async def callback_handler(client: Bot, query: CallbackQuery):
         await query.message.delete()
         user_states[user_id] = {"btn_id": btn_id, "days": days, "price": price}
         
+        # --- 🔥 VIP ASK SS MSG ---
         await client.send_message(
             chat_id=chat.id,
-            text="📸 <b>Pʟᴇᴀsᴇ sᴇɴᴅ ᴛʜᴇ ᴘᴀʏᴍᴇɴᴛ sᴄʀᴇᴇnsʜᴏᴛ ɴᴏᴡ.</b>\n<i>Mᴀᴋᴇ sᴜʀᴇ ᴛʜᴇ Tʀᴀɴsᴀᴄᴛɪᴏɴ ID ɪs ᴄʟᴇᴀʀʟʏ ᴠɪsɪʙʟᴇ.</i>",
+            text=(
+                f"<emoji id=\"5472180551517477902\">📸</emoji> <b>𝐏𝐥𝐞𝐚𝐬𝐞 𝐬𝐞𝐧𝐝 𝐭𝐡𝐞 𝐩𝐚𝐲𝐦𝐞𝐧𝐭 𝐬𝐜𝐫𝐞𝐞𝐧𝐬𝐡𝐨𝐭 𝐧𝐨𝐰.</b>\n"
+                f"<emoji id=\"5440660757194744323\">‼️</emoji> <i>Make sure the Transaction ID is clearly visible.</i>"
+            ),
             parse_mode=ParseMode.HTML
         )
         return
 
     elif data.startswith("reject_"):
         target_user = int(data.split("_")[1])
-        await query.message.edit_caption(caption=f"{query.message.caption}\n\n<b>❌ REJECTED BY ADMIN</b>")
+        await query.message.edit_caption(caption=f"{query.message.caption}\n\n<emoji id=\"5116275208906343429\">❌</emoji> <b>REJECTED BY ADMIN</b>")
         try:
-            await client.send_message(target_user, "❌ <b>Yᴏᴜʀ ᴘᴀʏᴍᴇɴᴛ ᴡᴀs ʀᴇᴊᴇᴄᴛᴇᴅ.</b>")
+            await client.send_message(target_user, f"<emoji id=\"5116275208906343429\">❌</emoji> <b>𝐘𝐨𝐮𝐫 𝐩𝐚𝐲𝐦𝐞𝐧𝐭 𝐰𝐚𝐬 𝐫𝐞𝐣𝐞𝐜𝐭𝐞𝐝.</b>")
         except Exception: pass
         return
 
@@ -256,12 +284,18 @@ async def callback_handler(client: Bot, query: CallbackQuery):
         expiry_time = datetime.datetime.now() + datetime.timedelta(minutes=1)
         await save_active_subscription(target_user, btn_id, working_chat_id, btn_name, expiry_time)
         
-        await query.message.edit_caption(caption=f"{query.message.caption}\n\n<b>✅ ACCEPTED & LINK GENERATED (1 MIN TEST)</b>\n<i>Chat ID: {working_chat_id}</i>")
+        await query.message.edit_caption(caption=f"{query.message.caption}\n\n<emoji id=\"5116414868357907335\">✅</emoji> <b>ACCEPTED & LINK GENERATED (1 MIN TEST)</b>\n<i>Chat ID: {working_chat_id}</i>")
         
         try:
+            # --- 🔥 VIP LINK DELIVERY MSG ---
             await client.send_message(
                 chat_id=target_user,
-                text=f"🎉 <b>Pᴀʏᴍᴇɴᴛ Aᴘᴘʀᴏᴠᴇᴅ!</b>\n\n🔗 <b>Yᴏᴜʀ Fʀᴇsʜ Gᴇɴᴇʀᴀᴛᴇᴅ Lɪɴᴋ:</b>\n👉 {working_link}\n\n<i>⚠️ TEST MODE: Yᴏᴜ ᴡɪʟʟ ʙᴇ ᴋɪᴄᴋᴇᴅ ɪɴ EXACTLY 1 MINUTE.</i>",
+                text=(
+                    f"<emoji id=\"5382357040008021292\">🎉</emoji> <b>𝐏𝐚𝐲𝐦𝐞𝐧𝐭 𝐀𝐩𝐩𝐫𝐨𝐯𝐞𝐝!</b>\n\n"
+                    f"<emoji id=\"6248772353019355067\">🔗</emoji> <b>𝐘𝐨𝐮𝐫 𝐅𝐫𝐞𝐬𝐡 𝐀𝐜𝐜𝐞𝐬𝐬 𝐋𝐢𝐧𝐤:</b>\n"
+                    f"👉 {working_link}\n\n"
+                    f"<emoji id=\"5440660757194744323\">⚠️</emoji> <i>TEST MODE: You will be kicked in EXACTLY 1 MINUTE.</i>"
+                ),
                 disable_web_page_preview=True
             )
             
