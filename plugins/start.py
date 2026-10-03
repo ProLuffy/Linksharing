@@ -1,4 +1,5 @@
 # +++ Made By Obito [@i_killed_my_clan] +++
+
 import re
 import asyncio
 from datetime import datetime, timezone, timedelta
@@ -14,28 +15,41 @@ from config import START_PIC, OWNER_ID, LOG_CHANNEL
 # ==========================================
 # ✨ PREMIUM CUSTOM EMOJI IDs (KURIGRAM)
 # ==========================================
+# Official Telegram Animated Pack IDs + Dynamic /setemoji Updater!
 EMOJI = {
-    "wave": 5368324170671202286,       # 👋 Animated Wave / Sparkle
+    "wave": 5472055112702629499,       # 👋 Animated Wave
     "settings": 5341715473882955310,   # ⚙️ Animated Gear
     "admin": 5373141891321699086,      # 🛡️ Admin Shield
     "broadcast": 5328150786046175119,  # 📢 Megaphone
     "stats": 5357315181649076022,      # 📊 Stats Chart
-    "check": 5206607081334906820,      # ✅ Animated Checkmark
+    "check": 5206607081334906820,      # ✅ Animated Check
     "cross": 5210952531676504517,      # ❌ Animated Cross
     "trash": 5445284980978621387,      # 🗑️ Trash / Delete
     "ban": 5240241223632954241,        # 🚫 Ban Icon
     "timer": 5382194935057372936,      # ⏱️ Timer Clock
     "back": 5359543311897998264,       # ⬅️ Back Arrow
-    "star": 5368324170671202286,       # ⭐ Premium Star
+    "star": 5368324170671202286,       # ✨ Sparkles
     "msg": 5352843764454919532,        # 💬 Chat Bubble
     "eye": 5411225014148014586,        # 👁️ Eye / Log
-    "reply": 5352843764454919532,      # ↩️ Reply Icon
-    "lock": 5373141891321699086,       # 🔒 Locked / Answered
+    "reply": 5352843764454919532,      # 💬 Reply Icon
+    "lock": 5373141891321699086,       # 🔒 Lock Icon
 }
 
 def pe(key: str, fallback: str = "✨") -> str:
-    """Returns HTML tag for Premium Emoji in text."""
-    return f"<emoji id='{EMOJI.get(key, 5368324170671202286)}'>{fallback}</emoji>"
+    """Returns HTML custom emoji tag with fallback."""
+    eid = EMOJI.get(key, 5368324170671202286)
+    return f"<emoji id=\"{eid}\">{fallback}</emoji>"
+
+def btn(text: str, callback_data: str, emoji_key: str, fallback_icon: str, style=None) -> InlineKeyboardButton:
+    """Creates an Inline Button with BOTH icon_custom_emoji_id AND visible icon so it never looks blank!"""
+    eid = EMOJI.get(emoji_key)
+    full_label = f"{fallback_icon} {text}"
+    kwargs = {"callback_data": callback_data}
+    if eid:
+        kwargs["icon_custom_emoji_id"] = int(eid)
+    if style:
+        kwargs["style"] = style
+    return InlineKeyboardButton(full_label, **kwargs)
 
 BOT_SETTINGS = {
     "auto_delete_timer": 0,
@@ -60,21 +74,44 @@ def parse_time_str(time_str: str) -> int:
 
 def admin_start_markup():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("Settings", callback_data="cb_settings", icon_custom_emoji_id=EMOJI["settings"], style=ButtonStyle.PRIMARY)],
-        [InlineKeyboardButton("Admin Panel", callback_data="cb_manage_admins", icon_custom_emoji_id=EMOJI["admin"], style=ButtonStyle.SUCCESS)],
-        [InlineKeyboardButton("Broadcast", callback_data="cb_broadcast_info", icon_custom_emoji_id=EMOJI["broadcast"], style=ButtonStyle.PRIMARY)],
-        [InlineKeyboardButton("User Count", callback_data="cb_user_count", icon_custom_emoji_id=EMOJI["stats"])]
+        [btn("Settings", "cb_settings", "settings", "📁", ButtonStyle.PRIMARY)],
+        [btn("Admin Panel", "cb_manage_admins", "admin", "👥", ButtonStyle.SUCCESS)],
+        [btn("Broadcast", "cb_broadcast_info", "broadcast", "📢", ButtonStyle.PRIMARY)],
+        [btn("User Count", "cb_user_count", "stats", "📊")]
     ])
 
-@Client.on_message(filters.command("id") & filters.private & is_owner_or_admin)
-async def get_custom_emoji_id_cmd(client: Client, message: Message):
+# 🛠️ Command to inspect or live-apply your own Premium Emojis!
+@Client.on_message(filters.command(["id", "setemoji"]) & filters.private & is_owner_or_admin)
+async def handle_custom_emoji_cmd(client: Client, message: Message):
     target = message.reply_to_message or message
     entities = target.entities or target.caption_entities or []
-    found = [f"• <b>Emoji ID:</b> <code>{ent.custom_emoji_id}</code>" for ent in entities if ent.custom_emoji_id]
-    if found:
-        await message.reply(f"<blockquote>{pe('star', '✨')} <b>Pʀᴇᴍɪᴜᴍ Eᴍᴏᴊɪ IDs:</b>\n\n" + "\n".join(found) + "</blockquote>", parse_mode=ParseMode.HTML)
-    else:
-        await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Send or reply to a Premium Emoji with <code>/id</code>!</b></blockquote>", parse_mode=ParseMode.HTML)
+    custom_ids = [int(ent.custom_emoji_id) for ent in entities if ent.custom_emoji_id]
+    
+    if not custom_ids:
+        return await message.reply(
+            f"<blockquote>{pe('cross', '❌')} <b>How to use:</b>\n\n"
+            f"• Send <code>/id [your_premium_emoji]</code> to get its ID.\n"
+            f"• Send <code>/setemoji key [your_premium_emoji]</code> to set it live on buttons!\n"
+            f"<b>Keys:</b> <code>reply</code>, <code>ban</code>, <code>trash</code>, <code>check</code>, <code>cross</code>, <code>settings</code>, <code>admin</code>, <code>broadcast</code>, <code>stats</code>, <code>star</code>, <code>msg</code></blockquote>",
+            parse_mode=ParseMode.HTML
+        )
+
+    if message.command[0].lower() == "setemoji" and len(message.command) >= 2:
+        key = message.command[1].lower()
+        if key in EMOJI:
+            EMOJI[key] = custom_ids[0]
+            return await message.reply(
+                f"<blockquote>{pe('check', '✅')} <b>Updated <code>{key}</code> Emoji ID to:</b> <code>{custom_ids[0]}</code>\n"
+                f"Preview: <emoji id=\"{custom_ids[0]}\">✨</emoji></blockquote>",
+                parse_mode=ParseMode.HTML
+            )
+
+    found = [f"• <emoji id=\"{cid}\">✨</emoji> : <code>{cid}</code>" for cid in custom_ids]
+    await message.reply(
+        f"<blockquote>{pe('star', '✨')} <b>Pʀᴇᴍɪᴜᴍ Eᴍᴏᴊɪ IDs:</b>\n\n" + "\n".join(found) +
+        "\n\n<i>Tip: Use <code>/setemoji reply [emoji]</code> to apply it to buttons!</i></blockquote>",
+        parse_mode=ParseMode.HTML
+    )
 
 # ==========================================
 # 1️⃣ /START COMMAND (START MSG IS NOT DELETED)
@@ -90,7 +127,6 @@ async def normal_user_start(client: Client, message: Message):
         
     await add_user(user_id)
     
-    # Note: We DO NOT add /start or welcome message to CHAT_HISTORY so it never gets deleted!
     welcome_text = (
         f"<blockquote><b>Hello! {pe('wave', '👋')}\n"
         f"I'm your personal Telegram Bot.\n"
@@ -148,18 +184,19 @@ async def nav_callbacks(client: Client, query: CallbackQuery):
 
 def settings_markup():
     sec = BOT_SETTINGS["auto_delete_timer"]
-    timer_text = "Default Broadcast Timer: OFF" if sec == 0 else (f"Default Broadcast Timer: {sec // 3600}h" if sec >= 3600 else f"Default Broadcast Timer: {sec // 60}m")
+    timer_text = "Default Timer: OFF" if sec == 0 else (f"Default Timer: {sec // 3600}h" if sec >= 3600 else f"Default Timer: {sec // 60}m")
     log_on = BOT_SETTINGS["forward_to_log"]
     log_text = "Log Channel: ON" if log_on else "Log Channel: OFF"
     log_style = ButtonStyle.SUCCESS if log_on else ButtonStyle.DANGER
-    log_icon = EMOJI["check"] if log_on else EMOJI["cross"]
+    log_key = "check" if log_on else "cross"
+    log_fb = "🟢" if log_on else "🔴"
     
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton(timer_text, callback_data="cb_set_timer", icon_custom_emoji_id=EMOJI["timer"], style=ButtonStyle.PRIMARY)],
-        [InlineKeyboardButton(log_text, callback_data="cb_toggle_log", icon_custom_emoji_id=log_icon, style=log_style)],
-        [InlineKeyboardButton("Banned Users List", callback_data="cb_banned_list", icon_custom_emoji_id=EMOJI["ban"])],
-        [InlineKeyboardButton("Delete ALL Chats (Both Sides)", callback_data="cb_del_all_confirm", icon_custom_emoji_id=EMOJI["trash"], style=ButtonStyle.DANGER)],
-        [InlineKeyboardButton("Back to Home", callback_data="start_menu", icon_custom_emoji_id=EMOJI["back"])]
+        [btn(timer_text, "cb_set_timer", "timer", "⏱️", ButtonStyle.PRIMARY)],
+        [btn(log_text, "cb_toggle_log", log_key, log_fb, log_style)],
+        [btn("Banned Users List", "cb_banned_list", "ban", "🚫")],
+        [btn("Delete ALL Chats (Both Sides)", "cb_del_all_confirm", "trash", "🗑️", ButtonStyle.DANGER)],
+        [btn("Back to Home", "start_menu", "back", "⬅️")]
     ])
 
 @Client.on_callback_query(filters.regex("^cb_settings$") & is_owner_or_admin)
@@ -206,8 +243,8 @@ async def broadcast_info_ui(client: Client, query: CallbackQuery):
         f"• <code>/broadcast 24hr pin</code> — Pins AND auto-deletes after 24 hours!</blockquote>"
     )
     markup = InlineKeyboardMarkup([
-        [InlineKeyboardButton("Default Timer Settings", callback_data="cb_settings", icon_custom_emoji_id=EMOJI["timer"], style=ButtonStyle.PRIMARY)],
-        [InlineKeyboardButton("Back to Home", callback_data="start_menu", icon_custom_emoji_id=EMOJI["back"])]
+        [btn("Default Timer Settings", "cb_settings", "timer", "⏱️", ButtonStyle.PRIMARY)],
+        [btn("Back to Home", "start_menu", "back", "⬅️️")]
     ])
     try:
         await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
