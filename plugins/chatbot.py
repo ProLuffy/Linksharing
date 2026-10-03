@@ -36,6 +36,92 @@ async def verify_staff_member(user_id: int) -> bool:
 
 
 # ==========================================
+# 🔍 NEW: /info COMMAND (GET FULL USER DETAILS)
+# ==========================================
+
+@Client.on_message(filters.command(["info", "whois"]) & (filters.private | filters.chat(LOG_CHANNEL)))
+async def user_info_cmd(client: Client, message: Message):
+    if message.from_user and not await verify_staff_member(message.from_user.id):
+        return
+
+    target_id = None
+    ticket = None
+
+    # 1. Check if command was used with an ID: /info 7155115243
+    if len(message.command) >= 2:
+        try:
+            target_id = int(message.command[1])
+        except ValueError:
+            return await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Invalid User ID!</b></blockquote>", parse_mode=ParseMode.HTML)
+
+    # 2. Check if replied to a user message in Bot DM or Log Channel
+    elif message.reply_to_message:
+        replied = message.reply_to_message
+        t_id = MSG_TO_TICKET.get((message.chat.id, replied.id))
+        
+        # Also check if replied message has inline buttons containing user_id (cb_ban_7155115243_xxx)
+        if not t_id and replied.reply_markup and replied.reply_markup.inline_keyboard:
+            for row in replied.reply_markup.inline_keyboard:
+                for b in row:
+                    if b.callback_data and b.callback_data.startswith(("cb_ban_", "cb_unban_", "cb_del_user_")):
+                        parts = b.callback_data.split("_")
+                        for p in parts:
+                            if p.isdigit() and len(p) >= 5:
+                                target_id = int(p)
+                                break
+                    elif b.callback_data and b.callback_data.startswith(("cb_reply_", "cb_already_")):
+                        t_id = b.callback_data.split("_")[-1]
+
+        if t_id and t_id in TICKETS:
+            ticket = TICKETS[t_id]
+            target_id = ticket["user_id"]
+
+    if not target_id:
+        return await message.reply(
+            f"<blockquote>{pe('cross', '⚠️️')} <b>How to check User Info:</b>\n\n"
+            f"• Swipe & Reply <code>/info</code> on any user message.\n"
+            f"• Or send <code>/info [User_ID]</code> directly.</blockquote>",
+            parse_mode=ParseMode.HTML
+        )
+
+    # Fetch live details from Telegram or fallback to Ticket memory
+    try:
+        tg_user = await client.get_users(target_id)
+        full_name = f"{tg_user.first_name or ''} {tg_user.last_name or ''}".strip()
+        mention = tg_user.mention
+        uname = f"@{tg_user.username}" if tg_user.username else "None"
+        dc_id = getattr(tg_user, "dc_id", "Unknown")
+    except Exception:
+        full_name = ticket.get("user_name", "Unknown User") if ticket else "Unknown User"
+        mention = f"<a href='tg://user?id={target_id}'>{full_name}</a>"
+        uname = ticket.get("username", "None") if ticket else "None"
+        dc_id = "N/A"
+
+    is_banned = await is_banned_db(target_id)
+    ban_status = f"{pe('ban', '🚫')} Banned" if is_banned else f"{pe('check', '🟢')} Active (Not Banned)"
+    msg_time = ticket.get("time", get_ist_time()) if ticket else "N/A"
+    replied_status = f"✅ Yes (by {ticket['replied_by']})" if (ticket and ticket.get("replied")) else "⏳ Pending Reply"
+    msg_preview = ticket.get("text_preview", "Media / Message") if ticket else "Direct Lookup"
+
+    info_text = (
+        f"<blockquote>{pe('msg', '📩')} <b>Uѕᴇʀ Mᴇssᴀɢᴇ Iɴғᴏʀᴍᴀᴛɪᴏɴ</b>\n\n"
+        f"{pe('admin', '👤')} <b>Name:</b> {mention} (<code>{full_name}</code>)\n"
+        f"{pe('star', '🆔')} <b>User ID:</b> <code>{target_id}</code>\n"
+        f"{pe('msg', '🔗')} <b>Username:</b> {uname}\n"
+        f"{pe('settings', '🌐')} <b>Profile Link:</b> <a href='tg://user?id={target_id}'>Click Here</a>\n"
+        f"{pe('timer', '⏰')} <b>Msg Time:</b> <code>{msg_time}</code>\n"
+        f"{pe('eye', '📊')} <b>Status:</b> {ban_status}\n"
+        f"{pe('reply', '💬')} <b>Reply Status:</b> {replied_status}\n\n"
+        f"{pe('star', '📝')} <b>Msg Content:</b> <i>{msg_preview}</i></blockquote>"
+    )
+
+    info_msg = await message.reply(info_text, parse_mode=ParseMode.HTML)
+    if target_id in CHAT_HISTORY and message.chat.id != LOG_CHANNEL:
+        CHAT_HISTORY[target_id]["admin_msgs"].append((message.chat.id, info_msg.id))
+        CHAT_HISTORY[target_id]["admin_msgs"].append((message.chat.id, message.id))
+
+
+# ==========================================
 # 1️⃣ USER COUNT (/user & Button)
 # ==========================================
 
@@ -211,7 +297,7 @@ async def build_ticket_markup(ticket_id: str, user_id: int):
 
 
 # ==========================================
-# 4️⃣ INCOMING USER MESSAGE -> ADMINS DM (SILENT TO USER!)
+# 4️⃣ INCOMING USER MESSAGE -> CLEAN ADMIN DM (USE /info FOR DETAILS!)
 # ==========================================
 
 @Client.on_message(filters.private & ~is_owner_or_admin & ~filters.command("start"), group=1)
@@ -231,51 +317,48 @@ async def handle_incoming_user_msg(client: Client, message: Message):
         CHAT_HISTORY[user_id] = {"user_msgs": [], "admin_msgs": []}
     CHAT_HISTORY[user_id]["user_msgs"].append(message.id)
     
-    # 🛑 NO "Your message has been sent" reply to user! Feels like a 100% real direct chat.
+    uname = f"@{user.username}" if user.username else "None"
+    time_now = get_ist_time()
+    raw_preview = (message.text or message.caption or "Media File")[:100]
+    
     ticket_id = str(uuid.uuid4())[:8]
     TICKETS[ticket_id] = {
         "user_id": user_id,
-        "user_msg_id": message.id,  # Stored so Admin's reply quotes this exact message!
+        "user_msg_id": message.id,
         "user_name": user.first_name,
+        "username": uname,
+        "time": time_now,
+        "text_preview": raw_preview,
         "replied": False,
         "replied_by": None,
         "copies": []
     }
     
-    uname = f"@{user.username}" if user.username else "None"
-    time_now = get_ist_time()
-    
-    header = (
-        f"<blockquote>{pe('msg', '📩')} <b>Nᴇᴡ Mᴇssᴀɢᴇ Fʀᴏᴍ Usᴇʀ!</b>\n"
-        f"{pe('admin', '👤')} <b>Name:</b> {user.mention}\n"
-        f"{pe('star', '🆔')} <b>ID:</b> <code>{user_id}</code>\n"
-        f"{pe('msg', '🔗')} <b>Username:</b> {uname}\n"
-        f"{pe('timer', '⏰')} <b>Time:</b> <code>{time_now}</code>\n"
-        f"{pe('reply', '💡')} <i>Swipe & Reply to this message to answer!</i></blockquote>"
-    )
-    
     markup = await build_ticket_markup(ticket_id, user_id)
     all_staff = await get_all_staff()
     
-    # 1. Send to all Admins & Owner in Bot DM
+    # 1. Send CLEAN Message to all Admins & Owner in Bot DM (Reply /info to see full user details!)
     for admin_id in all_staff:
         try:
-            if message.media:
-                orig_cap = message.caption.html if message.caption else ""
-                full_cap = f"{header}\n\n{pe('star', '💬')} <b>Message:</b>\n{orig_cap}" if orig_cap else header
-                sent = await message.copy(chat_id=admin_id, caption=full_cap, reply_markup=markup, parse_mode=ParseMode.HTML)
-            else:
-                full_text = f"{header}\n\n{pe('star', '💬')} <b>Message:</b>\n{message.text.html}"
-                sent = await client.send_message(chat_id=admin_id, text=full_text, reply_markup=markup, parse_mode=ParseMode.HTML)
-                
+            sent = await message.copy(
+                chat_id=admin_id,
+                reply_markup=markup
+            )
             MSG_TO_TICKET[(admin_id, sent.id)] = ticket_id
             TICKETS[ticket_id]["copies"].append((admin_id, sent.id))
             CHAT_HISTORY[user_id]["admin_msgs"].append((admin_id, sent.id))
         except Exception:
             pass
 
-    # 2. Send to LOG_CHANNEL (Only if enabled in Settings)
+    # 2. Send Detailed Log to LOG_CHANNEL (Only if enabled in Settings)
     if BOT_SETTINGS.get("forward_to_log", False) and LOG_CHANNEL:
+        header = (
+            f"<blockquote>{pe('msg', '📩')} <b>Nᴇᴡ Mᴇssᴀɢᴇ Fʀᴏᴍ Usᴇʀ!</b>\n"
+            f"{pe('admin', '👤')} <b>Name:</b> {user.mention}\n"
+            f"{pe('star', '🆔')} <b>ID:</b> <code>{user_id}</code>\n"
+            f"{pe('msg', '🔗')} <b>Username:</b> {uname}\n"
+            f"{pe('timer', '⏰')} <b>Time:</b> <code>{time_now}</code></blockquote>"
+        )
         try:
             if message.media:
                 orig_cap = message.caption.html if message.caption else ""
@@ -315,7 +398,7 @@ async def process_and_deliver_reply(client: Client, admin_name: str, admin_id: i
         CHAT_HISTORY[target_user_id] = {"user_msgs": [], "admin_msgs": []}
 
     try:
-        # 1. Deliver CLEAN reply to User (NO "🛡️ Admin Reply:" header! Quotes user's original message!)
+        # 1. Deliver CLEAN reply to User (Quotes user's original message!)
         try:
             sent_to_user = await reply_msg.copy(
                 chat_id=target_user_id,
@@ -408,7 +491,7 @@ async def start_button_reply_session(client: Client, query: CallbackQuery):
     if ticket["replied"]:
         return await query.answer(f"⚠️ Already replied by {ticket['replied_by']}!", show_alert=True)
 
-    cancel_markup = InlineKeyboardMarkup([[btn("Cancel Reply", f"cb_cancel_reply_{query.message.chat.id}", "cross", "✖️️", ButtonStyle.DANGER)]])
+    cancel_markup = InlineKeyboardMarkup([[btn("Cancel Reply", f"cb_cancel_reply_{query.message.chat.id}", "cross", "✖️", ButtonStyle.DANGER)]])
     prompt_text = (
         f"<blockquote>{pe('reply', '💬')} <b>Rᴇᴘʟʏɪɴɢ ᴛᴏ Usᴇʀ <code>{ticket['user_id']}</code></b>\n\n"
         f"{pe('star', '✨')} Send your message or media below:</blockquote>"
@@ -434,9 +517,8 @@ async def cancel_reply_session_cb(client: Client, query: CallbackQuery):
     await query.message.edit_text(f"<blockquote>{pe('cross', '❌')} <b>Reply session cancelled.</b></blockquote>", parse_mode=ParseMode.HTML)
 
 # Catch Next Message when in ACTIVE_REPLY_SESSION
-@Client.on_message((filters.private | filters.chat(LOG_CHANNEL)) & ~filters.command(["start", "cancel", "user", "users", "ban", "unban", "delchat", "broadcast", "dbroadcast", "addadmin", "deladmin", "id", "setemoji"]), group=0)
+@Client.on_message((filters.private | filters.chat(LOG_CHANNEL)) & ~filters.command(["start", "cancel", "user", "users", "ban", "unban", "delchat", "broadcast", "dbroadcast", "addadmin", "deladmin", "id", "setemoji", "info", "whois"]), group=0)
 async def catch_button_reply_msg(client: Client, message: Message):
-    # If admin is swiping/replying to a specific message, let handle_swipe_reply handle it!
     if message.reply_to_message and (message.chat.id, message.reply_to_message.id) in MSG_TO_TICKET:
         return
 
@@ -470,7 +552,19 @@ async def handle_swipe_reply(client: Client, message: Message):
     replied_msg = message.reply_to_message
     ticket_id = MSG_TO_TICKET.get((message.chat.id, replied_msg.id))
 
-    # Fallback if Admin swiped on an older message after bot restart
+    # Fallback: Extract user_id from inline buttons if bot restarted!
+    if not ticket_id and replied_msg.reply_markup and replied_msg.reply_markup.inline_keyboard:
+        for row in replied_msg.reply_markup.inline_keyboard:
+            for b in row:
+                if b.callback_data and b.callback_data.startswith(("cb_ban_", "cb_unban_")):
+                    parts = b.callback_data.split("_")
+                    if len(parts) >= 3 and parts[2].isdigit():
+                        uid = int(parts[2])
+                        ticket_id = parts[3] if len(parts) > 3 else f"legacy_{replied_msg.id}"
+                        if ticket_id not in TICKETS:
+                            TICKETS[ticket_id] = {"user_id": uid, "user_msg_id": None, "replied": False, "replied_by": None, "copies": [(message.chat.id, replied_msg.id)]}
+                        break
+
     if not ticket_id:
         replied_text = replied_msg.text or replied_msg.caption or ""
         if "Rᴇᴘʟʏɪɴɢ ᴛᴏ Usᴇʀ" in replied_text or "REPLYING TO USER" in replied_text.upper():
@@ -480,16 +574,6 @@ async def handle_swipe_reply(client: Client, message: Message):
                     ticket_id = f"prompt_{replied_msg.id}"
                     TICKETS[ticket_id] = {"user_id": uid, "user_msg_id": None, "replied": False, "replied_by": None, "copies": []}
                     break
-        elif "ID:" in replied_text and ("Nᴇᴡ Mᴇssᴀɢᴇ" in replied_text or "NEW MESSAGE" in replied_text.upper()):
-            try:
-                for line in replied_text.split("\n"):
-                    if "ID:" in line:
-                        uid = int(line.split("ID:")[1].strip().split()[0])
-                        ticket_id = f"legacy_{replied_msg.id}"
-                        TICKETS[ticket_id] = {"user_id": uid, "user_msg_id": None, "replied": False, "replied_by": None, "copies": [(message.chat.id, replied_msg.id)]}
-                        break
-            except Exception:
-                pass
 
     if not ticket_id:
         return
