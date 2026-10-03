@@ -1,5 +1,3 @@
-# +++ Made By Obito [@i_killed_my_clan] +++
-
 import re
 import asyncio
 from datetime import datetime, timezone, timedelta
@@ -15,7 +13,6 @@ from config import START_PIC, OWNER_ID, LOG_CHANNEL
 # ==========================================
 # ✨ PREMIUM CUSTOM EMOJI IDs (KURIGRAM)
 # ==========================================
-# Official Telegram Animated Pack IDs + Dynamic /setemoji Updater!
 EMOJI = {
     "wave": 5472055112702629499,       # 👋 Animated Wave
     "settings": 5341715473882955310,   # ⚙️ Animated Gear
@@ -36,12 +33,10 @@ EMOJI = {
 }
 
 def pe(key: str, fallback: str = "✨") -> str:
-    """Returns HTML custom emoji tag with fallback."""
     eid = EMOJI.get(key, 5368324170671202286)
     return f"<emoji id=\"{eid}\">{fallback}</emoji>"
 
 def btn(text: str, callback_data: str, emoji_key: str, fallback_icon: str, style=None) -> InlineKeyboardButton:
-    """Creates an Inline Button with BOTH icon_custom_emoji_id AND visible icon so it never looks blank!"""
     eid = EMOJI.get(emoji_key)
     full_label = f"{fallback_icon} {text}"
     kwargs = {"callback_data": callback_data}
@@ -51,9 +46,10 @@ def btn(text: str, callback_data: str, emoji_key: str, fallback_icon: str, style
         kwargs["style"] = style
     return InlineKeyboardButton(full_label, **kwargs)
 
+# 🛑 LOG CHANNEL IS NOW OFF BY DEFAULT!
 BOT_SETTINGS = {
     "auto_delete_timer": 0,
-    "forward_to_log": True
+    "forward_to_log": False
 }
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -80,7 +76,6 @@ def admin_start_markup():
         [btn("User Count", "cb_user_count", "stats", "📊")]
     ])
 
-# 🛠️ Command to inspect or live-apply your own Premium Emojis!
 @Client.on_message(filters.command(["id", "setemoji"]) & filters.private & is_owner_or_admin)
 async def handle_custom_emoji_cmd(client: Client, message: Message):
     target = message.reply_to_message or message
@@ -130,8 +125,7 @@ async def normal_user_start(client: Client, message: Message):
     welcome_text = (
         f"<blockquote><b>Hello! {pe('wave', '👋')}\n"
         f"I'm your personal Telegram Bot.\n"
-        f"How can I help you today?</b>\n\n"
-        f"{pe('msg', '💬')} <i>Send your message or media below to chat with the admin!</i></blockquote>"
+        f"How can I help you today?</b></blockquote>"
     )
     await message.reply(welcome_text, parse_mode=ParseMode.HTML)
 
@@ -156,7 +150,7 @@ async def admin_start_cmd(client: Client, message: Message):
         f"<blockquote><b>Hello! {pe('wave', '👋')}\n"
         f"I'm your personal Telegram Bot.\n"
         f"How can I help you today?</b>\n\n"
-        f"{pe('admin', '🛡️')} <i>Admin Control Mode Active</i></blockquote>"
+        f"{pe('admin', '🛡️️')} <i>Admin Control Mode Active</i></blockquote>"
     )
     try:
         await message.reply_photo(photo=START_PIC, caption=caption, reply_markup=admin_start_markup(), parse_mode=ParseMode.HTML)
@@ -204,7 +198,7 @@ async def open_settings_ui(client: Client, query: CallbackQuery):
     text = (
         f"<blockquote>{pe('settings', '📁')} <b>Bᴏᴛ Sᴇᴛᴛɪɴɢs & Cᴏɴᴛʀᴏʟs</b>\n\n"
         f"• Set default Auto-Delete Timer for broadcasts.\n"
-        f"• Toggle Log Channel tracking.\n"
+        f"• Toggle Log Channel tracking (Default: OFF).\n"
         f"• View Banned Users or Wipe All Chats (keeps /start safe).</blockquote>"
     )
     try:
@@ -244,7 +238,7 @@ async def broadcast_info_ui(client: Client, query: CallbackQuery):
     )
     markup = InlineKeyboardMarkup([
         [btn("Default Timer Settings", "cb_settings", "timer", "⏱️", ButtonStyle.PRIMARY)],
-        [btn("Back to Home", "start_menu", "back", "⬅️️")]
+        [btn("Back to Home", "start_menu", "back", "⬅️")]
     ])
     try:
         await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
