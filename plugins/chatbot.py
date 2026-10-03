@@ -21,11 +21,7 @@ from plugins.start import get_ist_time, BOT_SETTINGS, admin_start_markup, EMOJI,
 MSG_TO_TICKET = {}
 TICKETS = {}
 CHAT_HISTORY = {} 
-
-# Map: {chat_id_or_admin_id: {"ticket_id": str, "admin_name": str, "admin_id": int, "prompt_id": int}}
-# Supports BOTH Admin PM and Broadcast Log Channel!
 ACTIVE_REPLY_SESSION = {}
-
 ADMIN_INPUT_STATE = {}
 
 
@@ -215,7 +211,7 @@ async def build_ticket_markup(ticket_id: str, user_id: int):
 
 
 # ==========================================
-# 4️⃣ INCOMING USER MESSAGE -> ADMINS & LOG
+# 4️⃣ INCOMING USER MESSAGE -> ADMINS DM (SILENT TO USER!)
 # ==========================================
 
 @Client.on_message(filters.private & ~is_owner_or_admin & ~filters.command("start"), group=1)
@@ -235,17 +231,11 @@ async def handle_incoming_user_msg(client: Client, message: Message):
         CHAT_HISTORY[user_id] = {"user_msgs": [], "admin_msgs": []}
     CHAT_HISTORY[user_id]["user_msgs"].append(message.id)
     
-    # ✨ Confirmation to User
-    ack_msg = await message.reply(
-        f"<blockquote>{pe('check', '✅')} <b>Your message has been sent to the Admin!</b>\n"
-        f"{pe('timer', '⏳')} <i>Please wait, an admin will reply to you shortly.</i></blockquote>",
-        parse_mode=ParseMode.HTML
-    )
-    CHAT_HISTORY[user_id]["user_msgs"].append(ack_msg.id)
-    
+    # 🛑 NO "Your message has been sent" reply to user! Feels like a 100% real direct chat.
     ticket_id = str(uuid.uuid4())[:8]
     TICKETS[ticket_id] = {
         "user_id": user_id,
+        "user_msg_id": message.id,  # Stored so Admin's reply quotes this exact message!
         "user_name": user.first_name,
         "replied": False,
         "replied_by": None,
@@ -261,13 +251,13 @@ async def handle_incoming_user_msg(client: Client, message: Message):
         f"{pe('star', '🆔')} <b>ID:</b> <code>{user_id}</code>\n"
         f"{pe('msg', '🔗')} <b>Username:</b> {uname}\n"
         f"{pe('timer', '⏰')} <b>Time:</b> <code>{time_now}</code>\n"
-        f"{pe('reply', '💡')} <i>Click 'Reply to User' or Swipe & Reply!</i></blockquote>"
+        f"{pe('reply', '💡')} <i>Swipe & Reply to this message to answer!</i></blockquote>"
     )
     
     markup = await build_ticket_markup(ticket_id, user_id)
     all_staff = await get_all_staff()
     
-    # 1. Send to all Admins & Owner in PM
+    # 1. Send to all Admins & Owner in Bot DM
     for admin_id in all_staff:
         try:
             if message.media:
@@ -284,8 +274,8 @@ async def handle_incoming_user_msg(client: Client, message: Message):
         except Exception:
             pass
 
-    # 2. Send to LOG_CHANNEL
-    if BOT_SETTINGS.get("forward_to_log", True) and LOG_CHANNEL:
+    # 2. Send to LOG_CHANNEL (Only if enabled in Settings)
+    if BOT_SETTINGS.get("forward_to_log", False) and LOG_CHANNEL:
         try:
             if message.media:
                 orig_cap = message.caption.html if message.caption else ""
@@ -302,7 +292,7 @@ async def handle_incoming_user_msg(client: Client, message: Message):
 
 
 # ==========================================
-# 5️⃣ REPLY EXECUTION (PM & BROADCAST CHANNEL SUPPORT!)
+# 5️⃣ REPLY EXECUTION (CLEAN NATURAL REPLY TO USER)
 # ==========================================
 
 async def process_and_deliver_reply(client: Client, admin_name: str, admin_id: int, ticket_id: str, reply_msg: Message):
@@ -319,17 +309,20 @@ async def process_and_deliver_reply(client: Client, admin_name: str, admin_id: i
         )
 
     target_user_id = ticket["user_id"]
+    user_orig_msg_id = ticket.get("user_msg_id")
+    
     if target_user_id not in CHAT_HISTORY:
         CHAT_HISTORY[target_user_id] = {"user_msgs": [], "admin_msgs": []}
 
     try:
-        # 1. Deliver reply to the User
-        user_header = f"<blockquote>{pe('admin', '🛡️')} <b>Aᴅᴍɪɴ Rᴇᴘʟʏ:</b></blockquote>\n\n"
-        if reply_msg.media:
-            cap = reply_msg.caption.html if reply_msg.caption else ""
-            sent_to_user = await reply_msg.copy(chat_id=target_user_id, caption=f"{user_header}{cap}", parse_mode=ParseMode.HTML)
-        else:
-            sent_to_user = await client.send_message(chat_id=target_user_id, text=f"{user_header}{reply_msg.text.html}", parse_mode=ParseMode.HTML)
+        # 1. Deliver CLEAN reply to User (NO "🛡️ Admin Reply:" header! Quotes user's original message!)
+        try:
+            sent_to_user = await reply_msg.copy(
+                chat_id=target_user_id,
+                reply_to_message_id=user_orig_msg_id
+            )
+        except Exception:
+            sent_to_user = await reply_msg.copy(chat_id=target_user_id)
 
         # Lock Ticket immediately!
         ticket["replied"] = True
@@ -347,16 +340,15 @@ async def process_and_deliver_reply(client: Client, admin_name: str, admin_id: i
             except Exception:
                 pass
 
-        # 3. Confirm in the chat where Admin replied
+        # 3. Confirm in Admin DM
         confirm = await reply_msg.reply(
-            f"<blockquote>{pe('check', '✅')} <b>Reply Delivered to User <code>{target_user_id}</code>!</b>\n"
-            f"{pe('lock', '🔒')} <i>Answered by: {admin_name}</i></blockquote>",
+            f"<blockquote>{pe('check', '✅')} <b>Reply Sent!</b></blockquote>",
             parse_mode=ParseMode.HTML
         )
         if reply_msg.chat.id != LOG_CHANNEL:
             CHAT_HISTORY[target_user_id]["admin_msgs"].append((reply_msg.chat.id, confirm.id))
 
-        # 4. 👁️ Notify ALL OTHER ADMINS & LOG CHANNEL what was replied
+        # 4. 👁️ Notify ALL OTHER ADMINS what was replied
         all_staff = await get_all_staff()
         other_admins = [a for a in all_staff if a != admin_id]
         time_now = get_ist_time()
@@ -379,7 +371,7 @@ async def process_and_deliver_reply(client: Client, admin_name: str, admin_id: i
             except Exception:
                 pass
 
-        if BOT_SETTINGS.get("forward_to_log", True) and LOG_CHANNEL and reply_msg.chat.id != LOG_CHANNEL:
+        if BOT_SETTINGS.get("forward_to_log", False) and LOG_CHANNEL and reply_msg.chat.id != LOG_CHANNEL:
             try:
                 if reply_msg.media:
                     cap = reply_msg.caption.html if reply_msg.caption else ""
@@ -395,7 +387,7 @@ async def process_and_deliver_reply(client: Client, admin_name: str, admin_id: i
         await reply_msg.reply(f"<blockquote>{pe('cross', '❌')} <b>Error sending reply:</b> <code>{e}</code></blockquote>", parse_mode=ParseMode.HTML)
 
 
-# --- METHOD A: Click "💬 Reply to User" Button (Works in PM & Broadcast Log Channel!) ---
+# --- METHOD A: Click "💬 Reply to User" Button ---
 @Client.on_callback_query(filters.regex("^cb_already_"))
 async def already_replied_alert(client: Client, query: CallbackQuery):
     ticket_id = query.data.split("_")[-1]
@@ -411,19 +403,18 @@ async def start_button_reply_session(client: Client, query: CallbackQuery):
     ticket_id = query.data.split("_")[-1]
     ticket = TICKETS.get(ticket_id)
     if not ticket:
-        return await query.answer("❌ Ticket expired from memory! Use Swipe & Reply instead.", show_alert=True)
+        return await query.answer("❌ Ticket expired from memory! Swipe & Reply to the message instead.", show_alert=True)
 
     if ticket["replied"]:
         return await query.answer(f"⚠️ Already replied by {ticket['replied_by']}!", show_alert=True)
 
-    cancel_markup = InlineKeyboardMarkup([[btn("Cancel Reply", f"cb_cancel_reply_{query.message.chat.id}", "cross", "✖️", ButtonStyle.DANGER)]])
+    cancel_markup = InlineKeyboardMarkup([[btn("Cancel Reply", f"cb_cancel_reply_{query.message.chat.id}", "cross", "✖️️", ButtonStyle.DANGER)]])
     prompt_text = (
         f"<blockquote>{pe('reply', '💬')} <b>Rᴇᴘʟʏɪɴɢ ᴛᴏ Usᴇʀ <code>{ticket['user_id']}</code></b>\n\n"
-        f"{pe('star', '✨')} Send your message, photo, video, or voice note below to deliver it to the user:</blockquote>"
+        f"{pe('star', '✨')} Send your message or media below:</blockquote>"
     )
     prompt_msg = await query.message.reply(prompt_text, reply_markup=cancel_markup, parse_mode=ParseMode.HTML)
 
-    # Save session for BOTH the current chat (e.g., Log Channel) AND Admin's PM!
     session_data = {
         "ticket_id": ticket_id,
         "admin_name": query.from_user.first_name,
@@ -442,9 +433,13 @@ async def cancel_reply_session_cb(client: Client, query: CallbackQuery):
     ACTIVE_REPLY_SESSION.pop(query.from_user.id, None)
     await query.message.edit_text(f"<blockquote>{pe('cross', '❌')} <b>Reply session cancelled.</b></blockquote>", parse_mode=ParseMode.HTML)
 
-# Catch Next Message in Admin PM OR Broadcast Log Channel when in ACTIVE_REPLY_SESSION!
+# Catch Next Message when in ACTIVE_REPLY_SESSION
 @Client.on_message((filters.private | filters.chat(LOG_CHANNEL)) & ~filters.command(["start", "cancel", "user", "users", "ban", "unban", "delchat", "broadcast", "dbroadcast", "addadmin", "deladmin", "id", "setemoji"]), group=0)
 async def catch_button_reply_msg(client: Client, message: Message):
+    # If admin is swiping/replying to a specific message, let handle_swipe_reply handle it!
+    if message.reply_to_message and (message.chat.id, message.reply_to_message.id) in MSG_TO_TICKET:
+        return
+
     session = None
     if message.chat.id in ACTIVE_REPLY_SESSION:
         session = ACTIVE_REPLY_SESSION.pop(message.chat.id)
@@ -456,7 +451,6 @@ async def catch_button_reply_msg(client: Client, message: Message):
     if not session:
         return
 
-    # Verify Admin if sent from PM/Group
     if message.from_user and not await verify_staff_member(message.from_user.id):
         return
 
@@ -467,7 +461,7 @@ async def catch_button_reply_msg(client: Client, message: Message):
     message.stop_propagation()
 
 
-# --- METHOD B: Swipe & Reply (Works in Admin PM AND Broadcast Log Channel!) ---
+# --- METHOD B: Swipe & Reply in Admin Bot DM (or Log Channel) ---
 @Client.on_message((filters.private | filters.chat(LOG_CHANNEL)) & filters.reply, group=2)
 async def handle_swipe_reply(client: Client, message: Message):
     if message.text and message.text.startswith(("/", "!")):
@@ -476,7 +470,7 @@ async def handle_swipe_reply(client: Client, message: Message):
     replied_msg = message.reply_to_message
     ticket_id = MSG_TO_TICKET.get((message.chat.id, replied_msg.id))
 
-    # Fallback if Admin swiped on the "REPLYING TO USER 7155115243" prompt box or an older message!
+    # Fallback if Admin swiped on an older message after bot restart
     if not ticket_id:
         replied_text = replied_msg.text or replied_msg.caption or ""
         if "Rᴇᴘʟʏɪɴɢ ᴛᴏ Usᴇʀ" in replied_text or "REPLYING TO USER" in replied_text.upper():
@@ -484,7 +478,7 @@ async def handle_swipe_reply(client: Client, message: Message):
                 if num.isdigit() and len(num) >= 6:
                     uid = int(num)
                     ticket_id = f"prompt_{replied_msg.id}"
-                    TICKETS[ticket_id] = {"user_id": uid, "replied": False, "replied_by": None, "copies": []}
+                    TICKETS[ticket_id] = {"user_id": uid, "user_msg_id": None, "replied": False, "replied_by": None, "copies": []}
                     break
         elif "ID:" in replied_text and ("Nᴇᴡ Mᴇssᴀɢᴇ" in replied_text or "NEW MESSAGE" in replied_text.upper()):
             try:
@@ -492,7 +486,7 @@ async def handle_swipe_reply(client: Client, message: Message):
                     if "ID:" in line:
                         uid = int(line.split("ID:")[1].strip().split()[0])
                         ticket_id = f"legacy_{replied_msg.id}"
-                        TICKETS[ticket_id] = {"user_id": uid, "replied": False, "replied_by": None, "copies": [(message.chat.id, replied_msg.id)]}
+                        TICKETS[ticket_id] = {"user_id": uid, "user_msg_id": None, "replied": False, "replied_by": None, "copies": [(message.chat.id, replied_msg.id)]}
                         break
             except Exception:
                 pass
@@ -500,7 +494,6 @@ async def handle_swipe_reply(client: Client, message: Message):
     if not ticket_id:
         return
 
-    # 🛡️ Verify Admin Status (In Broadcast Channel, only channel admins can post, so it's safe!)
     if message.from_user:
         if not await verify_staff_member(message.from_user.id):
             return await message.reply(f"<blockquote>{pe('ban', '🚫')} <b>Access Denied! You are not an Admin of this bot.</b></blockquote>", parse_mode=ParseMode.HTML)
@@ -512,7 +505,6 @@ async def handle_swipe_reply(client: Client, message: Message):
     else:
         return
 
-    # Clear active button session if they swiped instead
     ACTIVE_REPLY_SESSION.pop(message.chat.id, None)
     ACTIVE_REPLY_SESSION.pop(admin_id, None)
     await process_and_deliver_reply(client, admin_name, admin_id, ticket_id, message)
