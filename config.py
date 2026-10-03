@@ -5,12 +5,12 @@ import logging
 from logging.handlers import RotatingFileHandler
 
 # Recommended
-TG_BOT_TOKEN = os.environ.get("TG_BOT_TOKEN", "8788858633:AAGmzvY0umA23h4dgdKijR9mrNfOYNTJLIU")
+TG_BOT_TOKEN = os.environ.get("TG_BOT_TOKEN", "8970782334:AAHaXkGm0PbfVmAPC5mBhLWTxgIdsMtpNKk")
 APP_ID = int(os.environ.get("APP_ID", "28264594"))
 API_HASH = os.environ.get("API_HASH", "94ca8a089020a2290fd29a41f18acb94")
 
 # Main
-OWNER_ID = int(os.environ.get("OWNER_ID", "5585016974"))
+OWNER_ID = int(os.environ.get("OWNER_ID", "8147851167"))
 PORT = os.environ.get("PORT", "8012")
 
 # Database
