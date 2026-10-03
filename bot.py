@@ -1,4 +1,4 @@
-# +++ Modified By [telegram username: @Codeflix_Bots
+# +++ Modified By obito [telegram username: @i_killed_my_clan
 import pyromod.listen
 import asyncio
 import sys
