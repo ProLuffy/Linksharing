@@ -1,303 +1,257 @@
 import asyncio
-import datetime
-import random
-from pyrogram import filters
+from datetime import datetime, timezone, timedelta
+from pyrogram import Client, filters
+from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
 from pyrogram.enums import ParseMode, ButtonStyle
-from pyrogram.types import (
-    InlineKeyboardMarkup, 
-    CallbackQuery, 
-    Message,
-    InputMediaPhoto
-)
-from pyrogram.types import InlineKeyboardButton as PyroButton
+from pyrogram.errors import FloodWait, UserIsBlocked, InputUserDeactivated
 
-from bot import Bot
+from database.database import add_user, del_user, full_userbase, list_admins
+from helper_func import is_owner_or_admin
+from config import START_PIC, OWNER_ID, DATABASE_CHANNEL
 
-# Config se BTN_4 ko bhi import kiya hai
-from config import (
-    UPI_ID, LOG_CHANNEL,
-    PLAN_1_DAYS, PLAN_1_PRICE, PLAN_2_DAYS, PLAN_2_PRICE, PLAN_3_DAYS, PLAN_3_PRICE,
-    BTN_1_NAME, BTN_1_DATA, BTN_2_NAME, BTN_2_DATA, BTN_3_NAME, BTN_3_DATA, BTN_4_NAME, BTN_4_DATA
-)
+# --- GLOBAL BOT SETTINGS ---
+BOT_SETTINGS = {
+    "auto_delete_timer": 0,  # 0 means OFF (in minutes)
+    "forward_to_log": True
+}
 
-from database.database import add_user, save_active_subscription
+IST = timezone(timedelta(hours=5, minutes=30))
 
-# --- 🔥 PICS LIST 🔥 ---
-PICS = [
-    "https://files.catbox.moe/bvwsb0.jpg"
-]
+def get_ist_time():
+    return datetime.now(IST).strftime("%d %b %Y • %I:%M:%S %p")
 
-# --- 🔥 PREMIUM EMOJI CAPTION 🔥 ---
-START_MSG = (
-    "<b>Choose Your Perfect Plan <emoji id=\"5382357040008021292\">😀</emoji></b>\n\n"
-    "<emoji id=\"5116414868357907335\">😀</emoji> Unlock premium materials instantly\n"
-    "<emoji id=\"5123230779593196220\">😀</emoji> Limited-time access • High-quality content\n\n"
-    "<emoji id=\"5256186332669035163\">👛</emoji> Secure UPI Payments\n"
-    "<emoji id=\"5085022089103016925\">😀</emoji> Fast Delivery: Within 1 sec\n"
-    "<emoji id=\"4913497231492908158\">😀</emoji> Trusted by 1000+ users\n\n"
-    "<emoji id=\"5116275208906343429\">😀</emoji> <i>Hurry! Prices may increase soon</i>\n\n"
-    "<emoji id=\"4916105371858240403\">😀</emoji> <b>Select your plan below & get started:</b>"
-)
-
-user_states = {}
-
-class Button(PyroButton):
-    def __init__(self, text, callback_data=None, url=None, web_app=None,
-                 login_url=None, user_id=None, switch_inline_query=None,
-                 switch_inline_query_current_chat=None, callback_game=None,
-                 requires_password=None, pay=None, copy_text=None,
-                 icon_custom_emoji_id=None, style=None):
-        if style is None:
-            lower_text = text.lower()
-            if any(x in lower_text for x in ["close", "cancel", "delete", "ban", "❌", "✖️", "back", "⬅️", "reject"]):
-                style = ButtonStyle.DANGER
-            elif any(x in lower_text for x in ["done", "download", "✅", "success", "add", "➕", "start", "join", "buy", "accept"]):
-                style = ButtonStyle.SUCCESS
-            else:
-                style = ButtonStyle.PRIMARY
-
-        super().__init__(text, callback_data=callback_data, url=url, web_app=web_app,
-                         login_url=login_url, user_id=user_id, switch_inline_query=switch_inline_query,
-                         switch_inline_query_current_chat=switch_inline_query_current_chat,
-                         callback_game=callback_game, requires_password=requires_password,
-                         pay=pay, copy_text=copy_text, icon_custom_emoji_id=icon_custom_emoji_id,
-                         style=style)
-
-def main_menu_markup():
-    # 🔥 FIXED: Buttons are now perfectly aligned Side-by-Side (2x2 Grid)
+# 📱 Exact Poster Phone UI Markup for Admins
+def admin_start_markup():
     return InlineKeyboardMarkup([
-        [
-            Button(BTN_1_NAME, callback_data="buy_btn1", icon_custom_emoji_id=5116414868357907335),
-            Button(BTN_2_NAME, callback_data="buy_btn2", icon_custom_emoji_id=5123230779593196220)
-        ],
-        [
-            Button(BTN_3_NAME, callback_data="buy_btn3", icon_custom_emoji_id=5256186332669035163),
-            Button(BTN_4_NAME, callback_data="buy_btn4", icon_custom_emoji_id=5085022089103016925)
-        ],
-        [Button("Cʟᴏsᴇ", callback_data="close", style=ButtonStyle.DANGER, icon_custom_emoji_id=4916105371858240403)]
+        [InlineKeyboardButton("📁 Settings", callback_data="cb_settings")],
+        [InlineKeyboardButton("👥 Admin Panel", callback_data="cb_manage_admins")],
+        [InlineKeyboardButton("📢 Broadcast", callback_data="cb_broadcast_info")],
+        [InlineKeyboardButton("📊 User Count", callback_data="cb_user_count")]
     ])
 
-def plans_markup(btn_id):
-    return InlineKeyboardMarkup([
-        [Button(f"{PLAN_1_DAYS} Dᴀʏs - ₹{PLAN_1_PRICE}", callback_data=f"qr_{btn_id}_{PLAN_1_DAYS}_{PLAN_1_PRICE}", icon_custom_emoji_id=5085022089103016925)],
-        [Button(f"{PLAN_2_DAYS} Dᴀʏs - ₹{PLAN_2_PRICE}", callback_data=f"qr_{btn_id}_{PLAN_2_DAYS}_{PLAN_2_PRICE}", icon_custom_emoji_id=5085022089103016925)],
-        [Button(f"Lɪғᴇᴛɪᴍᴇ - ₹{PLAN_3_PRICE}", callback_data=f"qr_{btn_id}_{PLAN_3_DAYS}_{PLAN_3_PRICE}", icon_custom_emoji_id=4913497231492908158)],
-        [Button("Bᴀᴄᴋ", callback_data="start_menu", icon_custom_emoji_id=5116275208906343429), 
-         Button("Cʟᴏsᴇ", callback_data="close", style=ButtonStyle.DANGER, icon_custom_emoji_id=4916105371858240403)]
-    ])
+# ==========================================
+# 1️⃣ /START COMMAND (ADMIN vs NORMAL USER)
+# ==========================================
 
-@Bot.on_message(filters.command("start") & filters.private)
-async def start_command(client: Bot, message: Message):
+# Normal Users ke liye /start
+@Client.on_message(filters.command("start") & filters.private & ~is_owner_or_admin)
+async def normal_user_start(client: Client, message: Message):
+    from plugins.chatbot import BANNED_USERS, CHAT_HISTORY
+    user = message.from_user
+    user_id = user.id
+    
+    if user_id in BANNED_USERS:
+        return await message.reply("<blockquote><b>🚫 You are banned from using this bot.</b></blockquote>", parse_mode=ParseMode.HTML)
+        
+    await add_user(user_id)
+    
+    welcome_text = (
+        "<blockquote><b>Hello! 👋\n"
+        "I'm your personal Telegram Bot.\n"
+        "How can I help you today?</b>\n\n"
+        "<i>💡 Send your message or media below to chat with the admin!</i></blockquote>"
+    )
+    sent = await message.reply(welcome_text, parse_mode=ParseMode.HTML)
+    
+    if user_id not in CHAT_HISTORY:
+        CHAT_HISTORY[user_id] = {"user_msgs": [], "admin_msgs": []}
+    CHAT_HISTORY[user_id]["user_msgs"].extend([message.id, sent.id])
+
+    # Log New Start in Log Channel
+    if BOT_SETTINGS["forward_to_log"] and DATABASE_CHANNEL:
+        uname = f"@{user.username}" if user.username else "No Username"
+        log_text = (
+            "<blockquote><b>🟢 Usᴇʀ Sᴛᴀʀᴛᴇᴅ Bᴏᴛ</b>\n\n"
+            f"<b>👤 User:</b> {user.mention}\n"
+            f"<b>🆔 ID:</b> <code>{user_id}</code>\n"
+            f"<b>🔗 Username:</b> {uname}\n"
+            f"<b>⏰ Time:</b> <code>{get_ist_time()}</code></blockquote>"
+        )
+        try:
+            await client.send_message(DATABASE_CHANNEL, log_text, parse_mode=ParseMode.HTML)
+        except Exception:
+            pass
+
+
+# Admins ke liye /start (Exact Poster Look)
+@Client.on_message(filters.command("start") & filters.private & is_owner_or_admin)
+async def admin_start_cmd(client: Client, message: Message):
     await add_user(message.from_user.id)
-    if message.from_user.id in user_states:
-        del user_states[message.from_user.id]
-    
-    # Send photo properly so it retains the original aspect ratio
-    await message.reply_photo(
-        photo=random.choice(PICS),
-        caption=START_MSG,
-        reply_markup=main_menu_markup(),
-        parse_mode=ParseMode.HTML
+    caption = (
+        "<blockquote><b>Hello! 👋\n"
+        "I'm your personal Telegram Bot.\n"
+        "How can I help you today?</b>\n\n"
+        "<i>🛡️ Admin Control Mode Active</i></blockquote>"
     )
-
-@Bot.on_message(filters.photo & filters.private, group=5)
-async def handle_screenshot(client: Bot, message: Message):
-    user_id = message.from_user.id
-    if user_id not in user_states:
-        return 
-        
-    state_data = user_states[user_id]
-    btn_id = state_data["btn_id"]
-    days = state_data["days"]
-    price = state_data["price"]
-    
-    if btn_id == "btn1": btn_name = BTN_1_NAME
-    elif btn_id == "btn2": btn_name = BTN_2_NAME
-    elif btn_id == "btn3": btn_name = BTN_3_NAME
-    else: btn_name = BTN_4_NAME
-
-    current_time = datetime.datetime.now().strftime("%d-%b-%Y %I:%M %p")
-    
-    log_caption = (
-        f"<emoji id=\"5472180551517477902\">📸</emoji> <b>𝐍𝐞𝐰 𝐏𝐚𝐲𝐦𝐞𝐧𝐭 𝐕𝐞𝐫𝐢𝐟𝐢𝐜𝐚𝐭𝐢𝐨𝐧</b>\n\n"
-        f"<emoji id=\"5384115975144616620\">👤</emoji> <b>𝐔𝐬𝐞𝐫:</b> {message.from_user.mention} (<code>{user_id}</code>)\n"
-        f"<emoji id=\"6219549292458150316\">⏰</emoji> <b>𝐓𝐢𝐦𝐞:</b> {current_time}\n"
-        f"<emoji id=\"5406745015365943482\">📦</emoji> <b>𝐏𝐥𝐚𝐧:</b> {days} Dᴀʏs\n"
-        f"<emoji id=\"5379872186678914958\">💰</emoji> <b>𝐀𝐦𝐨𝐮𝐧𝐭:</b> ₹{price}\n"
-        f"<emoji id=\"6248772353019355067\">🛒</emoji> <b>𝐈𝐭𝐞𝐦:</b> {btn_name}"
-    )
-    
-    admin_markup = InlineKeyboardMarkup([
-        [
-            Button("Aᴄᴄᴇᴘᴛ", callback_data=f"accept_{user_id}_{btn_id}_{days}", style=ButtonStyle.SUCCESS, icon_custom_emoji_id=5116414868357907335),
-            Button("Rᴇᴊᴇᴄᴛ", callback_data=f"reject_{user_id}", style=ButtonStyle.DANGER, icon_custom_emoji_id=5116275208906343429)
-        ]
-    ])
-    
     try:
-        await client.send_photo(
-            chat_id=LOG_CHANNEL,
-            photo=message.photo.file_id,
-            caption=log_caption,
-            reply_markup=admin_markup,
+        await message.reply_photo(
+            photo=START_PIC,
+            caption=caption,
+            reply_markup=admin_start_markup(),
             parse_mode=ParseMode.HTML
         )
-        
-        await message.reply_text(
-            f"<emoji id=\"5116414868357907335\">✅</emoji> <b>𝐒𝐜𝐫𝐞𝐞𝐧𝐬𝐡𝐨𝐭 𝐒𝐞𝐧𝐭 𝐭𝐨 𝐀𝐝𝐦𝐢𝐧𝐬!</b>\n"
-            f"<emoji id=\"5406745015365943482\">⏳</emoji> <i>Please wait for verification.</i>", 
-            parse_mode=ParseMode.HTML
-        )
-        del user_states[user_id]
-    except Exception as e:
-        await message.reply_text(f"<emoji id=\"5116275208906343429\">❌</emoji> <b>𝐄𝐫𝐫𝐨𝐫:</b> Bot could not send the screenshot to Log Channel.\n\n<code>{e}</code>", parse_mode=ParseMode.HTML)
+    except Exception:
+        await message.reply(caption, reply_markup=admin_start_markup(), parse_mode=ParseMode.HTML)
 
-async def kick_user_after_delay(client, chat_id, user_id, delay_seconds, btn_name):
-    await asyncio.sleep(delay_seconds)
-    try:
-        await client.ban_chat_member(chat_id, user_id)
-        await client.unban_chat_member(chat_id, user_id)
-        
-        await client.send_message(
-            chat_id=user_id,
-            text=(
-                f"<emoji id=\"5440660757194744323\">⚠️</emoji> <b>𝐒𝐮𝐛𝐬𝐜𝐫𝐢𝐩𝐭𝐢𝐨𝐧 𝐄𝐱𝐩𝐢𝐫𝐞𝐝!</b>\n\n"
-                f"Your access to <b>{btn_name}</b> has been revoked.\n\n"
-                f"<emoji id=\"5384115975144616620\">♻️</emoji> <i>Please renew your plan to get access again.</i>"
-            ),
-            parse_mode=ParseMode.HTML
-        )
-    except Exception as e:
-        print(f"Kick error: {e}")
 
-@Bot.on_callback_query()
-async def callback_handler(client: Bot, query: CallbackQuery):
-    data = query.data
-    user_id = query.from_user.id
-    chat = query.message.chat
-
-    if data == "close":
+@Client.on_callback_query(filters.regex("^(start_menu|close)$") & is_owner_or_admin)
+async def nav_callbacks(client: Client, query: CallbackQuery):
+    if query.data == "close":
         return await query.message.delete()
         
-    elif data == "start_menu":
-        if user_id in user_states:
-            del user_states[user_id]
-        
-        media = InputMediaPhoto(random.choice(PICS), caption=START_MSG, parse_mode=ParseMode.HTML)
-        await query.message.edit_media(media=media, reply_markup=main_menu_markup())
-        return
+    caption = (
+        "<blockquote><b>Hello! 👋\n"
+        "I'm your personal Telegram Bot.\n"
+        "How can I help you today?</b>\n\n"
+        "<i>🛡️ Admin Control Mode Active</i></blockquote>"
+    )
+    try:
+        await query.message.edit_caption(caption, reply_markup=admin_start_markup(), parse_mode=ParseMode.HTML)
+    except Exception:
+        await query.message.edit_text(caption, reply_markup=admin_start_markup(), parse_mode=ParseMode.HTML)
 
-    elif data.startswith("buy_"):
-        btn_id = data.split("_")[1] 
-        
-        cap = (
-            f"<b><emoji id=\"5258391252914676042\">😀</emoji> Premium Content Included:</b>\n"
-            f"<emoji id=\"6219525412439984045\">😀</emoji> Instagram Viral Videos\n"
-            f"<emoji id=\"6222029992553875665\">😀</emoji> Viral Demand Videos\n"
-            f"<emoji id=\"6219618059179526172\">😀</emoji> Paki Collection\n"
-            f"<emoji id=\"6219826747345471627\">😀</emoji> Snapchat Videos\n"
-            f"<emoji id=\"6219909202127620214\">😀</emoji> Tango Live\n"
-            f"<emoji id=\"6219549292458150316\">😀</emoji> ...and many more exclusive updates!\n\n"
-            f"<emoji id=\"5384115975144616620\">😀</emoji> <b>Best membership in the whole market!</b>\n\n"
-            f"<emoji id=\"4916105371858240403\">😀</emoji> <b>Choose Your Plan Duration Below:</b> <emoji id=\"5406745015365943482\">😀</emoji>"
-        )
-        
-        media = InputMediaPhoto(random.choice(PICS), caption=cap, parse_mode=ParseMode.HTML)
-        await query.message.edit_media(media=media, reply_markup=plans_markup(btn_id))
-        return
 
-    elif data.startswith("qr_"):
-        _, btn_id, days, price = data.split("_")
-        qr_url = f"https://quickchart.io/qr?text=upi://pay?pa={UPI_ID}%26pn=Admin%26am={price}%26cu=INR&size=500x500"
-        
-        ss_markup = InlineKeyboardMarkup([
-            [Button("Sᴇɴᴅ Pᴀʏᴍᴇɴᴛ Sᴄʀᴇᴇnsʜᴏᴛ", callback_data=f"send_ss_{btn_id}_{days}_{price}", style=ButtonStyle.PRIMARY, icon_custom_emoji_id=5382357040008021292)],
-            [Button("Bᴀᴄᴋ", callback_data=f"buy_{btn_id}", icon_custom_emoji_id=5116275208906343429)]
-        ])
-        
-        cap = (
-            f"<emoji id=\"5264895611517300926\">🏦</emoji> <b>𝐏𝐚𝐲 & 𝐀𝐜𝐭𝐢𝐯𝐚𝐭𝐞 𝐘𝐨𝐮𝐫 𝐏𝐥𝐚𝐧</b>\n\n"
-            f"<emoji id=\"5379872186678914958\">💰</emoji> <b>𝐏𝐚𝐲 𝐄𝐱𝐚𝐜𝐭𝐥𝐲:</b> ₹{price}.00\n"
-            f"<emoji id=\"6248772353019355067\">👛</emoji> <b>𝐔𝐏𝐈 𝐈𝐃:</b> <code>{UPI_ID}</code>\n\n"
-            f"<b>𝐂𝐨𝐦𝐩𝐥𝐞𝐭𝐞 𝐭𝐡𝐞𝐬𝐞 𝟐 𝐬𝐢𝐦𝐩𝐥𝐞 𝐬𝐭𝐞𝐩𝐬:</b>\n\n"
-            f"<emoji id=\"5440410042773824003\">🔳</emoji> Scan the QR code or use the UPI ID.\n\n"
-            f"<emoji id=\"5472180551517477902\">📸</emoji> Send the payment screenshot.\n\n"
-            f"<emoji id=\"5440660757194744323\">‼️</emoji> Make sure to send the payment screenshot."
-        )
-        
-        media = InputMediaPhoto(qr_url, caption=cap, parse_mode=ParseMode.HTML)
-        await query.message.edit_media(media=media, reply_markup=ss_markup)
-        return
+# ==========================================
+# 2️⃣ SETTINGS & AUTO-DELETE TIMER UI
+# ==========================================
 
-    elif data.startswith("send_ss_"):
-        _, _, btn_id, days, price = data.split("_")
-        await query.message.delete()
-        user_states[user_id] = {"btn_id": btn_id, "days": days, "price": price}
+def settings_markup():
+    timer = BOT_SETTINGS["auto_delete_timer"]
+    timer_text = f"⏱️ Broadcast Auto-Delete: {timer} Mins" if timer > 0 else "⏱️️ Broadcast Auto-Delete: OFF"
+    log_text = "🟢 Log Channel: ON" if BOT_SETTINGS["forward_to_log"] else "🔴 Log Channel: OFF"
+    
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(timer_text, callback_data="cb_set_timer")],
+        [InlineKeyboardButton(log_text, callback_data="cb_toggle_log")],
+        [InlineKeyboardButton("🚫 Banned Users List", callback_data="cb_banned_list")],
+        [InlineKeyboardButton("🗑️ Delete ALL Chats (Both Sides)", callback_data="cb_del_all_confirm", style=ButtonStyle.DANGER)],
+        [InlineKeyboardButton("⬅️ Back to Home", callback_data="start_menu")]
+    ])
+
+@Client.on_callback_query(filters.regex("^cb_settings$") & is_owner_or_admin)
+async def open_settings_ui(client: Client, query: CallbackQuery):
+    text = (
+        "<blockquote><b>📁 Bᴏᴛ Sᴇᴛᴛɪɴɢs & Cᴏɴᴛʀᴏʟs</b>\n\n"
+        "• Configure Auto-Delete Timer for broadcasts.\n"
+        "• Toggle Log Channel tracking.\n"
+        "• Wipe all chats from both sides in one click.</blockquote>"
+    )
+    try:
+        await query.message.edit_caption(text, reply_markup=settings_markup(), parse_mode=ParseMode.HTML)
+    except Exception:
+        await query.message.edit_text(text, reply_markup=settings_markup(), parse_mode=ParseMode.HTML)
+
+@Client.on_callback_query(filters.regex("^cb_toggle_log$") & is_owner_or_admin)
+async def toggle_log_setting(client: Client, query: CallbackQuery):
+    BOT_SETTINGS["forward_to_log"] = not BOT_SETTINGS["forward_to_log"]
+    await open_settings_ui(client, query)
+
+@Client.on_callback_query(filters.regex("^cb_set_timer$") & is_owner_or_admin)
+async def cycle_autodelete_timer(client: Client, query: CallbackQuery):
+    # Cycles through: OFF (0) -> 5m -> 15m -> 30m -> 60m -> 120m -> OFF
+    options = [0, 5, 15, 30, 60, 120]
+    curr = BOT_SETTINGS["auto_delete_timer"]
+    next_idx = (options.index(curr) + 1) % len(options) if curr in options else 0
+    BOT_SETTINGS["auto_delete_timer"] = options[next_idx]
+    
+    val = BOT_SETTINGS["auto_delete_timer"]
+    msg = f"⏰ Broadcast Auto-Delete set to {val} minutes!" if val > 0 else "⏰ Broadcast Auto-Delete turned OFF!"
+    await query.answer(msg, show_alert=True)
+    await open_settings_ui(client, query)
+
+
+# ==========================================
+# 3️⃣ BROADCAST SYSTEM (WITH AUTO-DELETE)
+# ==========================================
+
+@Client.on_callback_query(filters.regex("^cb_broadcast_info$") & is_owner_or_admin)
+async def broadcast_info_ui(client: Client, query: CallbackQuery):
+    timer = BOT_SETTINGS["auto_delete_timer"]
+    timer_status = f"<b>Active ({timer} Minutes)</b>" if timer > 0 else "<b>OFF (Permanent)</b>"
+    
+    text = (
+        "<blockquote><b>📢 Bʀᴏᴀᴅᴄᴀsᴛ Mᴇssᴀɢᴇ ᴛᴏ Aʟʟ Usᴇʀs</b>\n\n"
+        "• <b>How to Broadcast:</b> Reply to any message, photo, or video with <code>/broadcast</code>\n"
+        "• <b>Custom Timer Broadcast:</b> Reply with <code>/dbroadcast 10</code> (deletes in 10 mins)\n\n"
+        f"⏱️ <b>Default Auto-Delete Timer:</b> {timer_status}\n"
+        "<i>(You can change the default timer in 📁 Settings)</i></blockquote>"
+    )
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton("⏱️ Change Timer in Settings", callback_data="cb_settings")],
+        [InlineKeyboardButton("⬅️ Back", callback_data="start_menu")]
+    ])
+    try:
+        await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+    except Exception:
+        await query.message.edit_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+
+@Client.on_message(filters.command(["broadcast", "dbroadcast"]) & filters.private & is_owner_or_admin)
+async def execute_broadcast_cmd(client: Client, message: Message):
+    if not message.reply_to_message:
+        return await message.reply("<blockquote><b>⚠️ Please reply to a message with <code>/broadcast</code> to send it to all users!</b></blockquote>", parse_mode=ParseMode.HTML)
         
-        await client.send_message(
-            chat_id=chat.id,
-            text=(
-                f"<emoji id=\"5472180551517477902\">📸</emoji> <b>𝐏𝐥𝐞𝐚𝐬𝐞 𝐬𝐞𝐧𝐝 𝐭𝐡𝐞 𝐩𝐚𝐲𝐦𝐞𝐧𝐭 𝐬𝐜𝐫𝐞𝐞𝐧𝐬𝐡𝐨𝐭 𝐧𝐨𝐰.</b>\n"
-                f"<emoji id=\"5440660757194744323\">‼️</emoji> <i>Make sure the Transaction ID is clearly visible.</i>"
-            ),
+    # Check if timer is given via command or settings
+    delay_mins = BOT_SETTINGS["auto_delete_timer"]
+    if message.command[0].lower() == "dbroadcast" and len(message.command) > 1:
+        try:
+            delay_mins = int(message.command[1])
+        except ValueError:
+            return await message.reply("❌ Invalid minutes! Example: <code>/dbroadcast 15</code>", parse_mode=ParseMode.HTML)
+
+    users = await full_userbase()
+    msg = message.reply_to_message
+    timer_note = f" (Auto-Deleting in {delay_mins} mins)" if delay_mins > 0 else ""
+    status_msg = await message.reply(f"<blockquote><i>🔄 Broadcasting to {len(users)} users{timer_note}...</i></blockquote>", parse_mode=ParseMode.HTML)
+    
+    sent_msgs = []
+    total, success, blocked, deleted, failed = len(users), 0, 0, 0, 0
+    
+    for uid in users:
+        try:
+            m = await msg.copy(uid)
+            sent_msgs.append((uid, m.id))
+            success += 1
+        except FloodWait as e:
+            await asyncio.sleep(e.value + 1)
+            m = await msg.copy(uid)
+            sent_msgs.append((uid, m.id))
+            success += 1
+        except UserIsBlocked:
+            await del_user(uid)
+            blocked += 1
+        except InputUserDeactivated:
+            await del_user(uid)
+            deleted += 1
+        except Exception:
+            failed += 1
+        await asyncio.sleep(0.08)
+        
+    result_text = (
+        "<blockquote><b>✅ Bʀᴏᴀᴅᴄᴀsᴛ Cᴏᴍᴘʟᴇᴛᴇᴅ!</b>\n\n"
+        f"• <b>Total Users:</b> <code>{total}</code>\n"
+        f"• <b>Delivered:</b> <code>{success}</code>\n"
+        f"• <b>Blocked/Deleted:</b> <code>{blocked + deleted}</code>\n"
+        f"• <b>Failed:</b> <code>{failed}</code>"
+    )
+    if delay_mins > 0:
+        result_text += f"\n\n⏳ <i>Auto-Delete Timer Active: Messages will be deleted from all chats in {delay_mins} minutes.</i></blockquote>"
+    else:
+        result_text += "</blockquote>"
+        
+    await status_msg.edit_text(result_text, parse_mode=ParseMode.HTML)
+    
+    # Run Auto-Delete if timer > 0
+    if delay_mins > 0 and sent_msgs:
+        await asyncio.sleep(delay_mins * 60)
+        wiped = 0
+        for chat_id, msg_id in sent_msgs:
+            try:
+                await client.delete_messages(chat_id, msg_id)
+                wiped += 1
+            except Exception:
+                pass
+        await status_msg.edit_text(
+            result_text.replace("⏳ <i>Auto-Delete Timer Active:", f"🗑️ <b>Auto-Deleted from {wiped} chats!</b> <i>(Timer was:"),
             parse_mode=ParseMode.HTML
         )
-        return
-
-    elif data.startswith("reject_"):
-        target_user = int(data.split("_")[1])
-        await query.message.edit_caption(caption=f"{query.message.caption}\n\n<emoji id=\"5116275208906343429\">❌</emoji> <b>REJECTED BY ADMIN</b>")
-        try:
-            await client.send_message(target_user, f"<emoji id=\"5116275208906343429\">❌</emoji> <b>𝐘𝐨𝐮𝐫 𝐩𝐚𝐲𝐦𝐞𝐧𝐭 𝐰𝐚𝐬 𝐫𝐞𝐣𝐞𝐜𝐭𝐞𝐝.</b>")
-        except Exception: pass
-        return
-
-    elif data.startswith("accept_"):
-        _, target_user, btn_id, days = data.split("_")
-        target_user = int(target_user)
         
-        if btn_id == "btn1": chats_array, btn_name = BTN_1_DATA, BTN_1_NAME
-        elif btn_id == "btn2": chats_array, btn_name = BTN_2_DATA, BTN_2_NAME
-        elif btn_id == "btn3": chats_array, btn_name = BTN_3_DATA, BTN_3_NAME
-        else: chats_array, btn_name = BTN_4_DATA, BTN_4_NAME
-            
-        working_chat_id = None
-        working_link = None
-        
-        for chat_item in chats_array:
-            chat_id = chat_item["chat_id"] if isinstance(chat_item, dict) else chat_item
-            try:
-                await client.get_chat(chat_id)
-                invite = await client.create_chat_invite_link(chat_id=chat_id, member_limit=1)
-                working_chat_id = chat_id
-                working_link = invite.invite_link
-                break
-            except Exception as e:
-                print(f"Chat {chat_id} failed: {e}")
-                continue
-                
-        if not working_link:
-            return await query.answer("❌ Bot is not admin in any of the channels or all links failed!", show_alert=True)
-            
-        expiry_time = datetime.datetime.now() + datetime.timedelta(minutes=1)
-        await save_active_subscription(target_user, btn_id, working_chat_id, btn_name, expiry_time)
-        
-        await query.message.edit_caption(caption=f"{query.message.caption}\n\n<emoji id=\"5116414868357907335\">✅</emoji> <b>ACCEPTED & LINK GENERATED (1 MIN TEST)</b>\n<i>Chat ID: {working_chat_id}</i>")
-        
-        try:
-            await client.send_message(
-                chat_id=target_user,
-                text=(
-                    f"<emoji id=\"5382357040008021292\">🎉</emoji> <b>𝐏𝐚𝐲𝐦𝐞𝐧𝐭 𝐀𝐩𝐩𝐫𝐨𝐯𝐞𝐝!</b>\n\n"
-                    f"<emoji id=\"6248772353019355067\">🔗</emoji> <b>𝐘𝐨𝐮𝐫 𝐅𝐫𝐞𝐬𝐡 𝐀𝐜𝐜𝐞𝐬𝐬 𝐋𝐢𝐧𝐤:</b>\n"
-                    f"👉 {working_link}\n\n"
-                    f"<emoji id=\"5440660757194744323\">⚠️</emoji> <i>TEST MODE: You will be kicked in EXACTLY 1 MINUTE.</i>"
-                ),
-                disable_web_page_preview=True
-            )
-            
-            asyncio.create_task(kick_user_after_delay(client, working_chat_id, target_user, 60, btn_name))
-            
-        except Exception:
-            await query.answer("Accepted, but failed to DM user.", show_alert=True)
-            
