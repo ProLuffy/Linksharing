@@ -1,4 +1,5 @@
 # +++ Made By Obito [@i_killed_my_clan] +++
+
 import asyncio
 from pyrogram import Client, filters
 from pyrogram.types import (
@@ -8,17 +9,16 @@ from pyrogram.enums import ParseMode, ButtonStyle
 from pyrogram.errors import UserIsBlocked
 
 from database.database import (
-    add_user, full_userbase, add_admin, remove_admin, list_admins
+    add_user, full_userbase, add_admin, remove_admin, list_admins,
+    ban_user_db, unban_user_db, is_banned_db, get_banned_users
 )
 from helper_func import is_owner_or_admin
-from config import OWNER_ID, DATABASE_CHANNEL
+from config import OWNER_ID, ADMINS, LOG_CHANNEL
 from plugins.start import get_ist_time, BOT_SETTINGS, admin_start_markup
 
 # ==========================================
 # 🧠 MEMORY & TRACKING STORES
 # ==========================================
-BANNED_USERS = set()
-
 # Map: {(admin_id, admin_msg_id): user_id}
 MSG_MAP = {} 
 
@@ -28,6 +28,11 @@ CHAT_HISTORY = {}
 ADMIN_INPUT_STATE = {}
 
 
+async def get_all_staff():
+    db_admins = await list_admins()
+    return set(db_admins + ADMINS + [OWNER_ID])
+
+
 # ==========================================
 # 1️⃣ USER COUNT (/user & Button)
 # ==========================================
@@ -35,24 +40,26 @@ ADMIN_INPUT_STATE = {}
 @Client.on_message(filters.command(["user", "users"]) & filters.private & is_owner_or_admin)
 async def user_count_cmd(client: Client, message: Message):
     users = await full_userbase()
+    banned = await get_banned_users()
     await message.reply(
         f"<blockquote><b>📊 Tᴏᴛᴀʟ Bᴏᴛ Usᴇʀs:</b> <code>{len(users)}</code>\n"
-        f"<b>🚫 Bᴀɴɴᴇᴅ Usᴇʀs:</b> <code>{len(BANNED_USERS)}</code></blockquote>",
+        f"<b>🚫 Bᴀɴɴᴇᴅ Usᴇʀs:</b> <code>{len(banned)}</code></blockquote>",
         parse_mode=ParseMode.HTML
     )
 
 @Client.on_callback_query(filters.regex("^cb_user_count$") & is_owner_or_admin)
 async def user_count_cb(client: Client, query: CallbackQuery):
     users = await full_userbase()
+    banned = await get_banned_users()
     text = (
         "<blockquote><b>📊 Bᴏᴛ Usᴇʀ Sᴛᴀᴛɪsᴛɪᴄs</b>\n\n"
         f"• <b>Total Users:</b> <code>{len(users)}</code>\n"
-        f"• <b>Banned Users:</b> <code>{len(BANNED_USERS)}</code>\n"
+        f"• <b>Banned Users:</b> <code>{len(banned)}</code>\n"
         f"• <b>Active Tracked Chats:</b> <code>{len(CHAT_HISTORY)}</code></blockquote>"
     )
     markup = InlineKeyboardMarkup([
         [InlineKeyboardButton("🔄 Refresh", callback_data="cb_user_count")],
-        [InlineKeyboardButton("⬅️ Back", callback_data="start_menu")]
+        [InlineKeyboardButton("⬅️ Back to Home", callback_data="start_menu")]
     ])
     try:
         await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
@@ -70,14 +77,14 @@ async def manage_admins_ui(client: Client, query: CallbackQuery):
     text = (
         f"<blockquote><b>👥 Aᴅᴍɪɴ Pᴀɴᴇʟ ({len(admins)}/15)</b>\n\n"
         f"<b>👑 Owner ID:</b> <code>{OWNER_ID}</code>\n\n"
-        f"<b>🛡️ Added Admins ({len(admins)}):</b>\n"
+        f"<b>🛡️ Added Admins ({len(admins)}/15):</b>\n"
     )
     if not admins:
-        text += "<i>No extra admins added yet.</i>"
+        text += "<i>No extra admins added in DB yet.</i>"
     else:
         for idx, adm in enumerate(admins, 1):
             text += f"{idx}. <code>{adm}</code>\n"
-    text += "\n<i>💡 You can also use /addadmin [ID] or /deladmin [ID]</i></blockquote>"
+    text += "\n<i>💡 Commands: /addadmin [ID] or /deladmin [ID]</i></blockquote>"
     
     markup = InlineKeyboardMarkup([
         [InlineKeyboardButton("➕ Add Admin", callback_data="cb_add_admin", style=ButtonStyle.SUCCESS),
@@ -173,8 +180,8 @@ async def catch_admin_input(client: Client, message: Message):
 # 3️⃣ CHAT & REPLY + LOG CHANNEL + SEE ALL REPLIES
 # ==========================================
 
-def user_msg_control_markup(user_id: int):
-    is_banned = user_id in BANNED_USERS
+async def user_msg_control_markup(user_id: int):
+    is_banned = await is_banned_db(user_id)
     ban_btn = (
         InlineKeyboardButton("🟢 Unban User", callback_data=f"cb_unban_{user_id}", style=ButtonStyle.SUCCESS)
         if is_banned else
@@ -184,13 +191,13 @@ def user_msg_control_markup(user_id: int):
         [ban_btn, InlineKeyboardButton("🗑️ Delete Chat (Both Sides)", callback_data=f"cb_del_user_{user_id}")]
     ])
 
-# 📩 Incoming Message from Normal User -> Send to Admins + Log Channel
+# 📩 Incoming Message from Normal User -> Send to Admins + LOG_CHANNEL
 @Client.on_message(filters.private & ~is_owner_or_admin & ~filters.command("start"), group=1)
 async def handle_incoming_user_msg(client: Client, message: Message):
     user = message.from_user
     user_id = user.id
     
-    if user_id in BANNED_USERS:
+    if await is_banned_db(user_id):
         return await message.reply("<blockquote><b>🚫 You are banned from messaging this bot.</b></blockquote>", parse_mode=ParseMode.HTML)
         
     await add_user(user_id)
@@ -203,18 +210,18 @@ async def handle_incoming_user_msg(client: Client, message: Message):
     time_now = get_ist_time()
     
     header = (
-        f"<blockquote><b>📩 Nᴇᴡ Mᴇssᴀɢᴇ Rᴇᴄᴇɪᴠᴇᴅ!</b>\n"
-        f"<b>👤 User:</b> {user.mention}\n"
+        f"<blockquote><b>📩 Nᴇᴡ Mᴇssᴀɢᴇ Fʀᴏᴍ Usᴇʀ!</b>\n"
+        f"<b>👤 Name:</b> {user.mention}\n"
         f"<b>🆔 ID:</b> <code>{user_id}</code>\n"
         f"<b>🔗 Username:</b> {uname}\n"
         f"<b>⏰ Time:</b> <code>{time_now}</code>\n"
         f"<i>💡 Swipe & Reply to this message to answer.</i></blockquote>"
     )
     
-    # 1. Send to all Admins & Owner
-    admins = await list_admins()
-    all_staff = set(admins + [OWNER_ID])
+    markup = await user_msg_control_markup(user_id)
+    all_staff = await get_all_staff()
     
+    # 1. Send to all Admins & Owner
     for admin_id in all_staff:
         try:
             if message.media:
@@ -223,7 +230,7 @@ async def handle_incoming_user_msg(client: Client, message: Message):
                 sent = await message.copy(
                     chat_id=admin_id,
                     caption=full_cap,
-                    reply_markup=user_msg_control_markup(user_id),
+                    reply_markup=markup,
                     parse_mode=ParseMode.HTML
                 )
             else:
@@ -231,7 +238,7 @@ async def handle_incoming_user_msg(client: Client, message: Message):
                 sent = await client.send_message(
                     chat_id=admin_id,
                     text=full_text,
-                    reply_markup=user_msg_control_markup(user_id),
+                    reply_markup=markup,
                     parse_mode=ParseMode.HTML
                 )
                 
@@ -240,25 +247,24 @@ async def handle_incoming_user_msg(client: Client, message: Message):
         except Exception:
             pass
 
-    # 2. Send Detailed Log to DATABASE_CHANNEL (Log Channel)
-    if BOT_SETTINGS.get("forward_to_log", True) and DATABASE_CHANNEL:
+    # 2. Send Detailed Log to LOG_CHANNEL
+    if BOT_SETTINGS.get("forward_to_log", True) and LOG_CHANNEL:
         try:
             if message.media:
                 orig_cap = message.caption.html if message.caption else ""
-                log_cap = f"{header}\n\n<b>💬 Content:</b>\n{orig_cap}" if orig_cap else header
-                await message.copy(chat_id=DATABASE_CHANNEL, caption=log_cap, parse_mode=ParseMode.HTML)
+                log_cap = f"{header}\n\n<b>💬 Message:</b>\n{orig_cap}" if orig_cap else header
+                await message.copy(chat_id=LOG_CHANNEL, caption=log_cap, parse_mode=ParseMode.HTML)
             else:
                 log_text = f"{header}\n\n<b>💬 Message:</b>\n{message.text.html}"
-                await client.send_message(chat_id=DATABASE_CHANNEL, text=log_text, parse_mode=ParseMode.HTML)
+                await client.send_message(chat_id=LOG_CHANNEL, text=log_text, parse_mode=ParseMode.HTML)
         except Exception as e:
             print(f"Log Channel Error: {e}")
 
 
-# 📤 Admin Replies to User -> Deliver to User + Show to All Other Admins + Log Channel
+# 📤 Admin Replies to User -> Deliver to User + Show to All Other Admins + LOG_CHANNEL
 @Client.on_message(filters.private & is_owner_or_admin & filters.reply, group=2)
 async def handle_admin_reply(client: Client, message: Message):
-    # Ignore if it's a broadcast command reply
-    if message.text and message.text.startswith(("/broadcast", "/dbroadcast")):
+    if message.text and message.text.startswith(("/broadcast", "/dbroadcast", "/ban", "/unban", "/delchat")):
         return
         
     admin = message.from_user
@@ -296,20 +302,18 @@ async def handle_admin_reply(client: Client, message: Message):
         reply_confirm = await message.reply("<blockquote><b>✅ Reply Delivered!</b></blockquote>", parse_mode=ParseMode.HTML)
         CHAT_HISTORY[target_user_id]["admin_msgs"].append((admin_id, reply_confirm.id))
         
-        # 2. 👁️ SEE ALL ADMIN REPLIES (Notify other admins + Log Channel)
-        admins = await list_admins()
-        all_staff = set(admins + [OWNER_ID])
+        # 2. 👁️ SEE ALL ADMIN REPLIES (Notify other admins + LOG_CHANNEL)
+        all_staff = await get_all_staff()
         other_admins = [a for a in all_staff if a != admin_id]
         
         admin_uname = f"@{admin.username}" if admin.username else "None"
         log_header = (
-            f"<blockquote><b>👁️️ Aᴅᴍɪɴ Rᴇᴘʟʏ Lᴏɢ</b>\n"
+            f"<blockquote><b>👁️ Aᴅᴍɪɴ Rᴇᴘʟʏ Lᴏɢ</b>\n"
             f"<b>🛡️ Replied By:</b> {admin.mention} (<code>{admin_id}</code> | {admin_uname})\n"
             f"<b>🎯 To User ID:</b> <code>{target_user_id}</code>\n"
             f"<b>⏰ Time:</b> <code>{time_now}</code></blockquote>"
         )
         
-        # Send to other admins
         for other_id in other_admins:
             try:
                 if message.media:
@@ -321,14 +325,13 @@ async def handle_admin_reply(client: Client, message: Message):
             except Exception:
                 pass
                 
-        # Send to Log Channel
-        if BOT_SETTINGS.get("forward_to_log", True) and DATABASE_CHANNEL:
+        if BOT_SETTINGS.get("forward_to_log", True) and LOG_CHANNEL:
             try:
                 if message.media:
                     cap = message.caption.html if message.caption else ""
-                    await message.copy(chat_id=DATABASE_CHANNEL, caption=f"{log_header}\n\n<b>💬 Reply:</b>\n{cap}", parse_mode=ParseMode.HTML)
+                    await message.copy(chat_id=LOG_CHANNEL, caption=f"{log_header}\n\n<b>💬 Reply:</b>\n{cap}", parse_mode=ParseMode.HTML)
                 else:
-                    await client.send_message(chat_id=DATABASE_CHANNEL, text=f"{log_header}\n\n<b>💬 Reply:</b>\n{message.text.html}", parse_mode=ParseMode.HTML)
+                    await client.send_message(chat_id=LOG_CHANNEL, text=f"{log_header}\n\n<b>💬 Reply:</b>\n{message.text.html}", parse_mode=ParseMode.HTML)
             except Exception:
                 pass
                     
@@ -348,14 +351,15 @@ async def toggle_ban_callback(client: Client, query: CallbackQuery):
     target_id = int(target_str)
     
     if action == "ban":
-        BANNED_USERS.add(target_id)
+        await ban_user_db(target_id)
         await query.answer(f"🚫 User {target_id} has been Banned!", show_alert=True)
     else:
-        BANNED_USERS.discard(target_id)
+        await unban_user_db(target_id)
         await query.answer(f"🟢 User {target_id} has been Unbanned!", show_alert=True)
         
     try:
-        await query.message.edit_reply_markup(user_msg_control_markup(target_id))
+        markup = await user_msg_control_markup(target_id)
+        await query.message.edit_reply_markup(markup)
     except Exception:
         pass
 
@@ -374,17 +378,18 @@ async def ban_unban_cmd(client: Client, message: Message):
         return await message.reply("<blockquote><b>⚠️ Usage:</b> Reply to a user's message or send <code>/ban [User_ID]</code> / <code>/unban [User_ID]</code></blockquote>", parse_mode=ParseMode.HTML)
         
     if message.command[0].lower() == "ban":
-        BANNED_USERS.add(target_id)
+        await ban_user_db(target_id)
         await message.reply(f"<blockquote><b>🚫 User <code>{target_id}</code> has been Banned!</b></blockquote>", parse_mode=ParseMode.HTML)
     else:
-        BANNED_USERS.discard(target_id)
+        await unban_user_db(target_id)
         await message.reply(f"<blockquote><b>🟢 User <code>{target_id}</code> has been Unbanned!</b></blockquote>", parse_mode=ParseMode.HTML)
 
 @Client.on_callback_query(filters.regex("^cb_banned_list$") & is_owner_or_admin)
 async def show_banned_list(client: Client, query: CallbackQuery):
-    if not BANNED_USERS:
+    banned = await get_banned_users()
+    if not banned:
         return await query.answer("✅ No users are currently banned.", show_alert=True)
-    text = "<blockquote><b>🚫 Bᴀɴɴᴇᴅ Usᴇʀs Lɪsᴛ:</b>\n\n" + "\n".join([f"• <code>{u}</code>" for u in BANNED_USERS]) + "\n\n<i>Use /unban [ID] to unban.</i></blockquote>"
+    text = "<blockquote><b>🚫 Bᴀɴɴᴇᴅ Usᴇʀs Lɪsᴛ:</b>\n\n" + "\n".join([f"• <code>{u}</code>" for u in banned]) + "\n\n<i>Use /unban [ID] to unban.</i></blockquote>"
     markup = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Back to Settings", callback_data="cb_settings")]])
     try:
         await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
@@ -426,7 +431,6 @@ async def clear_user_history_both_sides(client: Client, user_id: int):
             
     return deleted_count
 
-# Delete Single User Chat via Button
 @Client.on_callback_query(filters.regex("^cb_del_user_") & is_owner_or_admin)
 async def del_single_user_chat_cb(client: Client, query: CallbackQuery):
     target_id = int(query.data.split("_")[-1])
@@ -437,7 +441,6 @@ async def del_single_user_chat_cb(client: Client, query: CallbackQuery):
     except Exception:
         pass
 
-# Delete Single User Chat via Command (/delchat [user_id] or reply)
 @Client.on_message(filters.command("delchat") & filters.private & is_owner_or_admin)
 async def del_single_user_chat_cmd(client: Client, message: Message):
     target_id = None
@@ -455,7 +458,6 @@ async def del_single_user_chat_cmd(client: Client, message: Message):
     count = await clear_user_history_both_sides(client, target_id)
     await message.reply(f"<blockquote><b>🗑️ Cleared <code>{count}</code> messages from both sides for user <code>{target_id}</code>!</b></blockquote>", parse_mode=ParseMode.HTML)
 
-# Delete ALL Users Chat Confirmation
 @Client.on_callback_query(filters.regex("^cb_del_all_confirm$") & is_owner_or_admin)
 async def confirm_del_all_chats(client: Client, query: CallbackQuery):
     markup = InlineKeyboardMarkup([
