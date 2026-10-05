@@ -1,10 +1,11 @@
 import math
 import asyncio
+from datetime import datetime, timedelta
 from pyrogram import Client, filters
 from pyrogram.types import (
-    Message, ChatMemberUpdated, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
+    Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
 )
-from pyrogram.enums import ChatMemberStatus, ParseMode, ButtonStyle
+from pyrogram.enums import ParseMode, ButtonStyle
 from pyrogram.errors import FloodWait, ChatAdminRequired, ChannelPrivate
 
 from database.database import (
@@ -19,54 +20,12 @@ from plugins.start import EMOJI, pe, btn
 # FSM State for manual channel/admin addition
 INPUT_STATE = {}
 
-# ==========================================
-# 1️⃣ AUTO-DETECT CHANNEL WHEN BOT IS MADE ADMIN
-# ==========================================
-
-@Client.on_chat_member_updated(filters.channel)
-async def auto_detect_channel(client: Client, update: ChatMemberUpdated):
-    bot = await client.get_me()
-    new_member = update.new_chat_member
-    if not new_member or new_member.user.id != bot.id:
-        return
-
-    chat_id = update.chat.id
-    chat_title = update.chat.title or f"Channel {chat_id}"
-
-    if new_member.status == ChatMemberStatus.ADMINISTRATOR:
-        await save_channel(chat_id, chat_title)
-        if LOG_CHANNEL:
-            try:
-                await client.send_message(
-                    LOG_CHANNEL,
-                    f"<blockquote>{pe('check', '✅')} <b>Cʜᴀɴɴᴇʟ Cᴏɴɴᴇᴄᴛᴇᴅ!</b>\n\n"
-                    f"<b>📣 Name:</b> {chat_title}\n"
-                    f"<b>🆔 ID:</b> <code>{chat_id}</code></blockquote>",
-                    parse_mode=ParseMode.HTML
-                )
-            except Exception:
-                pass
-
-    elif new_member.status in [ChatMemberStatus.LEFT, ChatMemberStatus.BANNED]:
-        await delete_channel(chat_id)
-        if LOG_CHANNEL:
-            try:
-                await client.send_message(
-                    LOG_CHANNEL,
-                    f"<blockquote>{pe('cross', '❌')} <b>Cʜᴀɴɴᴇʟ Dɪsᴄᴏɴɴᴇᴄᴛᴇᴅ!</b>\n\n"
-                    f"<b>📣 Name:</b> {chat_title}\n"
-                    f"<b>🆔 ID:</b> <code>{chat_id}</code></blockquote>",
-                    parse_mode=ParseMode.HTML
-                )
-            except Exception:
-                pass
-
 
 # ==========================================
-# 2️⃣ INLINE AUTO-FORWARDER DASHBOARD
+# 1️⃣ MAIN AUTO-FORWARDER DASHBOARD
 # ==========================================
 
-async def build_af_dashboard():
+async def build_af_dashboard(client: Client = None):
     cfg = await get_forward_settings()
     channels = await get_all_channels()
     
@@ -75,12 +34,22 @@ async def build_af_dashboard():
     main_ch_id = cfg.get("main_channel")
 
     main_ch_name = "Not Set (Click Below)"
-    target_count = 0
-    for ch in channels:
-        if ch["id"] == main_ch_id:
-            main_ch_name = f"{ch['title']} ({ch['id']})"
-        else:
-            target_count += 1
+    if main_ch_id:
+        main_ch_name = f"ID: {main_ch_id}"
+        for ch in channels:
+            if ch["id"] == main_ch_id:
+                main_ch_name = f"{ch['title']} ({ch['id']})"
+                break
+        if main_ch_name.startswith("ID:") and client:
+            try:
+                chat = await client.get_chat(main_ch_id)
+                main_ch_name = f"{chat.title} ({main_ch_id})"
+            except Exception:
+                pass
+
+    # Target channels are all manually added channels EXCEPT the main channel
+    targets = [ch for ch in channels if ch["id"] != main_ch_id]
+    target_count = len(targets)
 
     status_str = "🟢 ACTIVE" if is_on else "🔴 PAUSED"
     tag_str = "🟢 ON (With Forward Tag)" if fwd_tag else "🔴 OFF (Clean Copy / No Tag)"
@@ -90,8 +59,8 @@ async def build_af_dashboard():
         f"• <b>System Status:</b> {status_str}\n"
         f"• <b>Forward Tag:</b> {tag_str}\n"
         f"• <b>🎯 Main Source Channel:</b> <code>{main_ch_name}</code>\n"
-        f"• <b>📡 Target Channels:</b> <code>{target_count}</code> connected\n\n"
-        f"<i>💡 Anything posted in the Main Channel will automatically be sent to all {target_count} Target Channels!</i></blockquote>"
+        f"• <b>📡 Added Target Channels:</b> <code>{target_count}</code>\n\n"
+        f"<i>💡 Only the channels you manually add in Target Channels will receive posts from the Main Channel!</i></blockquote>"
     )
 
     power_btn = (
@@ -107,24 +76,21 @@ async def build_af_dashboard():
 
     markup = InlineKeyboardMarkup([
         [power_btn, tag_btn],
-        [btn("Set Main Source Channel", "af_set_main_0", "bolt", "🎯", ButtonStyle.PRIMARY)],
-        [
-            btn(f"Target Channels ({target_count})", "af_targets_0", "megaphone", "📡"),
-            btn("Add Channel", "af_add_ch", "check", "➕", ButtonStyle.SUCCESS)
-        ],
+        [btn("Set Main Source Channel", "af_main_menu", "bolt", "🎯", ButtonStyle.PRIMARY)],
+        [btn(f"Target Channels ({target_count})", "af_target_menu", "megaphone", "📡", ButtonStyle.SUCCESS)],
         [btn("Back to Start Menu", "start_cb", "back", "⬅️")]
     ])
     return text, markup
 
 @Client.on_message(filters.command(["forward", "panel", "settings"]) & filters.private & is_owner_or_admin)
 async def open_af_panel_cmd(client: Client, message: Message):
-    text, markup = await build_af_dashboard()
+    text, markup = await build_af_dashboard(client)
     await message.reply(text, reply_markup=markup, parse_mode=ParseMode.HTML)
 
 @Client.on_callback_query(filters.regex("^af_home$") & is_owner_or_admin)
 async def open_af_panel_cb(client: Client, query: CallbackQuery):
     INPUT_STATE.pop(query.from_user.id, None)
-    text, markup = await build_af_dashboard()
+    text, markup = await build_af_dashboard(client)
     try:
         await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
     except Exception:
@@ -143,7 +109,7 @@ async def toggle_af_switches(client: Client, query: CallbackQuery):
         msg = "🏷️ Forward Tag ON: Posts will show 'Forwarded from...'" if new_val else "🏷️ Forward Tag OFF: Posts will be copied cleanly without tag!"
         await query.answer(msg, show_alert=True)
 
-    text, markup = await build_af_dashboard()
+    text, markup = await build_af_dashboard(client)
     try:
         await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
     except Exception:
@@ -151,151 +117,250 @@ async def toggle_af_switches(client: Client, query: CallbackQuery):
 
 
 # ==========================================
-# 3️⃣ SELECT MAIN SOURCE CHANNEL (INLINE PAGINATION)
+# 2️⃣ SET MAIN SOURCE CHANNEL MENU
 # ==========================================
 
-@Client.on_callback_query(filters.regex("^af_set_main_") & is_owner_or_admin)
-async def select_main_channel_ui(client: Client, query: CallbackQuery):
-    page = int(query.data.split("_")[-1])
-    channels = await get_all_channels()
+@Client.on_callback_query(filters.regex("^af_main_menu$") & is_owner_or_admin)
+async def main_channel_menu_ui(client: Client, query: CallbackQuery):
+    INPUT_STATE.pop(query.from_user.id, None)
     cfg = await get_forward_settings()
     main_id = cfg.get("main_channel")
-
-    if not channels:
-        return await query.answer("❌ No channels connected yet! Add the bot as Admin in your channels first.", show_alert=True)
-
-    total_pages = math.ceil(len(channels) / 8)
-    chunk = channels[page * 8 : (page + 1) * 8]
-
-    buttons = []
-    for ch in chunk:
-        is_main = (ch["id"] == main_id)
-        label = f"🎯 {ch['title']} (Active Main)" if is_main else f"📣 {ch['title']}"
-        style = ButtonStyle.SUCCESS if is_main else None
-        buttons.append([InlineKeyboardButton(label, callback_data=f"af_pick_main_{ch['id']}_{page}", style=style)])
-
-    nav = []
-    if page > 0:
-        nav.append(btn("Prev", f"af_set_main_{page-1}", "back", "⬅️"))
-    if page < total_pages - 1:
-        nav.append(btn("Next", f"af_set_main_{page+1}", "bolt", "➡️"))
-    if nav:
-        buttons.append(nav)
-
+    
+    main_info = "None"
     if main_id:
-        buttons.append([btn("Unset Main Channel", "af_unset_main", "cross", "✖️", ButtonStyle.DANGER)])
-    buttons.append([btn("Back to Panel", "af_home", "back", "⬅️")])
+        try:
+            chat = await client.get_chat(main_id)
+            main_info = f"{chat.title} (<code>{main_id}</code>)"
+        except Exception:
+            main_info = f"<code>{main_id}</code>"
 
     text = (
-        f"<blockquote>{pe('bolt', '🎯')} <b>Sᴇʟᴇᴄᴛ Mᴀɪɴ Sᴏᴜʀᴄᴇ Cʜᴀɴɴᴇʟ</b>\n\n"
-        f"Click on a channel below to make it your <b>Main Channel</b>.\n"
-        f"Whenever you post in the Main Channel, the bot will forward it to all other connected channels!</blockquote>"
+        f"<blockquote>{pe('bolt', '🎯')} <b>Mᴀɪɴ Sᴏᴜʀᴄᴇ Cʜᴀɴɴᴇʟ Sᴇᴛᴛɪɴɢs</b>\n\n"
+        f"• <b>Current Main Channel:</b> {main_info}\n\n"
+        f"<i>💡 Whatever you post in the Main Channel will be forwarded to your added Target Channels.</i></blockquote>"
     )
+    buttons = [
+        [btn("Set / Change Main Channel", "af_set_main_input", "check", "➕", ButtonStyle.SUCCESS)]
+    ]
+    if main_id:
+        buttons.append([btn("Remove Main Channel", "af_unset_main", "trash", "🗑️", ButtonStyle.DANGER)])
+    buttons.append([btn("Back to Panel", "af_home", "back", "⬅️")])
+
     try:
         await query.message.edit_caption(text, reply_markup=InlineKeyboardMarkup(buttons), parse_mode=ParseMode.HTML)
     except Exception:
         await query.message.edit_text(text, reply_markup=InlineKeyboardMarkup(buttons), parse_mode=ParseMode.HTML)
 
-@Client.on_callback_query(filters.regex("^af_pick_main_") & is_owner_or_admin)
-async def pick_main_channel_cb(client: Client, query: CallbackQuery):
-    parts = query.data.split("_")
-    ch_id = int(parts[3])
-    page = int(parts[4])
-    await update_forward_setting("main_channel", ch_id)
-    await query.answer("🎯 Main Source Channel Updated!", show_alert=False)
-    query.data = f"af_set_main_{page}"
-    await select_main_channel_ui(client, query)
+@Client.on_callback_query(filters.regex("^af_set_main_input$") & is_owner_or_admin)
+async def prompt_set_main_channel(client: Client, query: CallbackQuery):
+    INPUT_STATE[query.from_user.id] = "SET_MAIN_CHANNEL"
+    text = (
+        f"<blockquote>{pe('bolt', '🎯')} <b>Sᴇᴛ Mᴀɪɴ Sᴏᴜʀᴄᴇ Cʜᴀɴɴᴇʟ</b>\n\n"
+        f"1. Make sure the bot is <b>Admin</b> in your Main Channel.\n"
+        f"2. <b>Forward any message</b> from that channel here, OR send its <b>Channel ID</b> (e.g. <code>-100123456789</code>):</blockquote>"
+    )
+    markup = InlineKeyboardMarkup([[btn("Cancel", "af_main_menu", "back", "⬅️", ButtonStyle.DANGER)]])
+    try:
+        await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+    except Exception:
+        await query.message.edit_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
 
 @Client.on_callback_query(filters.regex("^af_unset_main$") & is_owner_or_admin)
 async def unset_main_channel_cb(client: Client, query: CallbackQuery):
     await update_forward_setting("main_channel", None)
-    await query.answer("✖️ Main Channel Unset!", show_alert=False)
-    query.data = "af_set_main_0"
-    await select_main_channel_ui(client, query)
+    await query.answer("🗑️ Main Channel Removed!", show_alert=True)
+    await main_channel_menu_ui(client, query)
 
 
 # ==========================================
-# 4️⃣ MANAGE TARGET CHANNELS & MANUAL ADD
+# 3️⃣ TARGET CHANNELS SUB-MENU (ADD | REMOVE | VIEW)
 # ==========================================
 
-@Client.on_callback_query(filters.regex("^af_targets_") & is_owner_or_admin)
-async def manage_target_channels_ui(client: Client, query: CallbackQuery):
+@Client.on_callback_query(filters.regex("^af_target_menu$") & is_owner_or_admin)
+async def target_channels_submenu(client: Client, query: CallbackQuery):
+    INPUT_STATE.pop(query.from_user.id, None)
+    channels = await get_all_channels()
+    cfg = await get_forward_settings()
+    main_id = cfg.get("main_channel")
+    targets = [ch for ch in channels if ch["id"] != main_id]
+
+    text = (
+        f"<blockquote>{pe('megaphone', '📡')} <b>Tᴀʀɢᴇᴛ Cʜᴀɴɴᴇʟs Mᴀɴᴀɢᴇʀ</b>\n\n"
+        f"• <b>Total Added Target Channels:</b> <code>{len(targets)}</code>\n\n"
+        f"• <b>➕ Add:</b> Add a new target channel via Forward or ID.\n"
+        f"• <b>➖ Remove:</b> Click any channel from the list to remove it.\n"
+        f"• <b>👁️ View:</b> Click any channel to generate a <b>5-Min (1 Person Limit)</b> invite link!</blockquote>"
+    )
+
+    markup = InlineKeyboardMarkup([
+        [
+            btn("Add", "af_add_ch", "check", "➕", ButtonStyle.SUCCESS),
+            btn("Remove", "af_rem_list_0", "trash", "➖", ButtonStyle.DANGER)
+        ],
+        [btn(f"View Channels ({len(targets)})", "af_view_list_0", "bolt", "👁️", ButtonStyle.PRIMARY)],
+        [btn("Back to Panel", "af_home", "back", "⬅️")]
+    ])
+    try:
+        await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+    except Exception:
+        await query.message.edit_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+
+
+# --- ➕ ADD TARGET CHANNEL ---
+@Client.on_callback_query(filters.regex("^af_add_ch$") & is_owner_or_admin)
+async def manual_add_channel_prompt(client: Client, query: CallbackQuery):
+    INPUT_STATE[query.from_user.id] = "ADD_TARGET_CHANNEL"
+    text = (
+        f"<blockquote>{pe('check', '➕')} <b>Aᴅᴅ Tᴀʀɢᴇᴛ Cʜᴀɴɴᴇʟ</b>\n\n"
+        f"1. Make sure the bot is <b>Admin</b> in the channel.\n"
+        f"2. <b>Forward any message</b> from that channel here, OR send its <b>Channel ID</b> (e.g. <code>-100123456789</code>):</blockquote>"
+    )
+    markup = InlineKeyboardMarkup([[btn("Cancel", "af_target_menu", "back", "⬅️", ButtonStyle.DANGER)]])
+    try:
+        await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+    except Exception:
+        await query.message.edit_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+
+
+# --- ➖ REMOVE TARGET CHANNEL (INLINE LIST) ---
+@Client.on_callback_query(filters.regex("^af_rem_list_") & is_owner_or_admin)
+async def remove_target_list_ui(client: Client, query: CallbackQuery):
     page = int(query.data.split("_")[-1])
     channels = await get_all_channels()
     cfg = await get_forward_settings()
     main_id = cfg.get("main_channel")
-
     targets = [ch for ch in channels if ch["id"] != main_id]
+
     if not targets:
-        return await query.answer("📡 No target channels found! Add the bot as Admin to more channels.", show_alert=True)
+        return await query.answer("❌ No Target Channels added yet!", show_alert=True)
 
     total_pages = math.ceil(len(targets) / 8)
+    if page >= total_pages:
+        page = max(0, total_pages - 1)
     chunk = targets[page * 8 : (page + 1) * 8]
 
     buttons = []
     for ch in chunk:
         buttons.append([
-            InlineKeyboardButton(f"📡 {ch['title'][:18]}", callback_data="af_noop"),
-            btn("Remove", f"af_del_ch_{ch['id']}_{page}", "trash", "🗑️", ButtonStyle.DANGER)
+            btn(f"{ch['title'][:22]}", f"af_del_ch_{ch['id']}_{page}", "trash", "🗑️", ButtonStyle.DANGER)
         ])
 
     nav = []
     if page > 0:
-        nav.append(btn("Prev", f"af_targets_{page-1}", "back", "⬅️"))
+        nav.append(btn("Prev", f"af_rem_list_{page-1}", "back", "⬅️"))
     if page < total_pages - 1:
-        nav.append(btn("Next", f"af_targets_{page+1}", "bolt", "➡️️"))
+        nav.append(btn("Next", f"af_rem_list_{page+1}", "bolt", "➡️"))
     if nav:
         buttons.append(nav)
 
-    buttons.append([btn("Refresh Names", "af_refresh_names", "gear", "🔄", ButtonStyle.PRIMARY)])
-    buttons.append([btn("Back to Panel", "af_home", "back", "⬅️")])
+    buttons.append([btn("Back to Target Menu", "af_target_menu", "back", "⬅️")])
 
     text = (
-        f"<blockquote>{pe('megaphone', '📡')} <b>Tᴀʀɢᴇᴛ Cʜᴀɴɴᴇʟs Lɪsᴛ ({len(targets)})</b>\n\n"
-        f"All posts from your Main Channel will be sent to these channels.\n"
-        f"Click <b>🗑️️ Remove</b> next to any channel to disconnect it.</blockquote>"
+        f"<blockquote>{pe('trash', '➖')} <b>Rᴇᴍᴏᴠᴇ Tᴀʀɢᴇᴛ Cʜᴀɴɴᴇʟ ({len(targets)})</b>\n\n"
+        f"Tap on any channel below to immediately <b>remove</b> it from your Target Channels list:</blockquote>"
     )
     try:
         await query.message.edit_caption(text, reply_markup=InlineKeyboardMarkup(buttons), parse_mode=ParseMode.HTML)
     except Exception:
         await query.message.edit_text(text, reply_markup=InlineKeyboardMarkup(buttons), parse_mode=ParseMode.HTML)
 
-@Client.on_callback_query(filters.regex("^af_noop$"))
-async def noop_cb(client: Client, query: CallbackQuery):
-    await query.answer("📡 Active Target Channel")
-
 @Client.on_callback_query(filters.regex("^af_del_ch_") & is_owner_or_admin)
-async def remove_target_ch_cb(client: Client, query: CallbackQuery):
+async def execute_remove_target_ch(client: Client, query: CallbackQuery):
     parts = query.data.split("_")
     ch_id = int(parts[3])
     page = int(parts[4])
     await delete_channel(ch_id)
-    await query.answer("🗑️ Channel Removed!", show_alert=False)
-    query.data = f"af_targets_{page}"
-    await manage_target_channels_ui(client, query)
+    await query.answer("🗑️ Channel Removed from Targets!", show_alert=True)
 
-@Client.on_callback_query(filters.regex("^af_refresh_names$") & is_owner_or_admin)
-async def refresh_channel_names_cb(client: Client, query: CallbackQuery):
-    await query.answer("🔄 Refreshing channel titles...", show_alert=False)
     channels = await get_all_channels()
-    for ch in channels:
-        try:
-            chat = await client.get_chat(ch["id"])
-            await save_channel(ch["id"], chat.title)
-        except Exception:
-            pass
-    query.data = "af_targets_0"
-    await manage_target_channels_ui(client, query)
+    cfg = await get_forward_settings()
+    targets = [ch for ch in channels if ch["id"] != cfg.get("main_channel")]
+    if not targets:
+        return await target_channels_submenu(client, query)
 
-@Client.on_callback_query(filters.regex("^af_add_ch$") & is_owner_or_admin)
-async def manual_add_channel_prompt(client: Client, query: CallbackQuery):
-    INPUT_STATE[query.from_user.id] = "ADD_CHANNEL"
+    query.data = f"af_rem_list_{page}"
+    await remove_target_list_ui(client, query)
+
+
+# --- 👁️ VIEW TARGET CHANNELS & GENERATE 5-MIN / 1-USER LINK ---
+@Client.on_callback_query(filters.regex("^af_view_list_") & is_owner_or_admin)
+async def view_target_list_ui(client: Client, query: CallbackQuery):
+    page = int(query.data.split("_")[-1])
+    channels = await get_all_channels()
+    cfg = await get_forward_settings()
+    main_id = cfg.get("main_channel")
+    targets = [ch for ch in channels if ch["id"] != main_id]
+
+    if not targets:
+        return await query.answer("❌ No Target Channels added yet!", show_alert=True)
+
+    total_pages = math.ceil(len(targets) / 8)
+    if page >= total_pages:
+        page = max(0, total_pages - 1)
+    chunk = targets[page * 8 : (page + 1) * 8]
+
+    buttons = []
+    for ch in chunk:
+        buttons.append([
+            btn(f"{ch['title'][:24]}", f"af_genlink_{ch['id']}_{page}", "bolt", "📣", ButtonStyle.PRIMARY)
+        ])
+
+    nav = []
+    if page > 0:
+        nav.append(btn("Prev", f"af_view_list_{page-1}", "back", "⬅️"))
+    if page < total_pages - 1:
+        nav.append(btn("Next", f"af_view_list_{page+1}", "bolt", "➡️"))
+    if nav:
+        buttons.append(nav)
+
+    buttons.append([btn("Back to Target Menu", "af_target_menu", "back", "⬅️")])
+
     text = (
-        f"<blockquote>{pe('check', '➕')} <b>Aᴅᴅ Cʜᴀɴɴᴇʟ Mᴀɴᴜᴀʟʟʏ</b>\n\n"
-        f"1. Make sure the bot is <b>Admin</b> in your channel.\n"
-        f"2. <b>Forward any message</b> from that channel here, OR send its <b>Channel ID</b> (e.g. <code>-100123456789</code>):</blockquote>"
+        f"<blockquote>{pe('bolt', '👁️')} <b>Vɪᴇᴡ Tᴀʀɢᴇᴛ Cʜᴀɴɴᴇʟs ({len(targets)})</b>\n\n"
+        f"Tap on any channel below to generate an instant <b>Invite Link</b>\n"
+        f"<i>(⏱️ Expires in 5 Minutes • 👤 1 Person Limit)</i></blockquote>"
     )
-    markup = InlineKeyboardMarkup([[btn("Cancel", "af_home", "back", "⬅️", ButtonStyle.DANGER)]])
+    try:
+        await query.message.edit_caption(text, reply_markup=InlineKeyboardMarkup(buttons), parse_mode=ParseMode.HTML)
+    except Exception:
+        await query.message.edit_text(text, reply_markup=InlineKeyboardMarkup(buttons), parse_mode=ParseMode.HTML)
+
+@Client.on_callback_query(filters.regex("^af_genlink_") & is_owner_or_admin)
+async def generate_5min_1user_link(client: Client, query: CallbackQuery):
+    parts = query.data.split("_")
+    ch_id = int(parts[2])
+    page = int(parts[3])
+
+    await query.answer("🔗 Generating 5-Min (1 User) Invite Link...", show_alert=False)
+
+    try:
+        chat = await client.get_chat(ch_id)
+        ch_title = chat.title
+        await save_channel(ch_id, ch_title)
+        
+        expire_time = datetime.now() + timedelta(minutes=5)
+        invite = await client.create_chat_invite_link(
+            chat_id=ch_id,
+            name="5Min-1User-View",
+            expire_date=expire_time,
+            member_limit=1
+        )
+        link_url = invite.invite_link
+    except Exception as e:
+        return await query.answer(f"❌ Failed to create link! Make sure Bot has 'Invite Users via Link' admin permission.\n({e})", show_alert=True)
+
+    text = (
+        f"<blockquote>{pe('check', '🔗')} <b>Iɴᴠɪᴛᴇ Lɪɴᴋ Gᴇɴᴇʀᴀᴛᴇᴅ!</b>\n\n"
+        f"• <b>📣 Channel:</b> {ch_title}\n"
+        f"• <b>🆔 ID:</b> <code>{ch_id}</code>\n"
+        f"• <b>⏱️ Expires In:</b> <code>5 Minutes</code>\n"
+        f"• <b>👤 Member Limit:</b> <code>1 Person</code>\n\n"
+        f"<b>🔗 Link:</b> {link_url}</blockquote>"
+    )
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton("🚀 Join / Open Channel", url=link_url, style=ButtonStyle.SUCCESS)],
+        [btn("Back to View List", f"af_view_list_{page}", "back", "⬅️")]
+    ])
     try:
         await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
     except Exception:
@@ -303,7 +368,7 @@ async def manual_add_channel_prompt(client: Client, query: CallbackQuery):
 
 
 # ==========================================
-# 5️⃣ ADMIN MANAGEMENT (INLINE)
+# 4️⃣ ADMIN MANAGEMENT & INPUT CATCHER
 # ==========================================
 
 @Client.on_callback_query(filters.regex("^af_admins$") & is_owner_or_admin)
@@ -346,33 +411,63 @@ async def catch_manual_inputs(client: Client, message: Message):
         return
     state = INPUT_STATE.pop(uid)
 
-    if state == "ADD_CHANNEL":
+    if state in ["ADD_TARGET_CHANNEL", "SET_MAIN_CHANNEL"]:
         ch_id = None
-        ch_title = None
         if message.forward_from_chat:
             ch_id = message.forward_from_chat.id
-            ch_title = message.forward_from_chat.title
         elif message.text and message.text.strip().lstrip("-").isdigit():
             ch_id = int(message.text.strip())
 
         if not ch_id:
-            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Invalid Input! Forward a channel post or send a valid Channel ID (-100...).</b></blockquote>", parse_mode=ParseMode.HTML)
+            back_cb = "af_target_menu" if state == "ADD_TARGET_CHANNEL" else "af_main_menu"
+            markup = InlineKeyboardMarkup([[btn("Back", back_cb, "back", "⬅️")]])
+            await message.reply(
+                f"<blockquote>{pe('cross', '❌')} <b>Invalid Input!</b>\nPlease forward a post from the channel or send a valid Channel ID (<code>-100...</code>).</blockquote>",
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML
+            )
             return message.stop_propagation()
 
         try:
             chat = await client.get_chat(ch_id)
-            ch_title = chat.title
+            ch_title = chat.title or f"Channel {ch_id}"
+            # Verify bot is admin in that channel
+            bot_member = await client.get_chat_member(ch_id, "me")
+            if str(bot_member.status) not in ["ChatMemberStatus.ADMINISTRATOR", "ChatMemberStatus.OWNER", "administrator", "creator"]:
+                raise Exception("Bot is not an Administrator in this channel.")
         except Exception as e:
-            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Bot cannot access this channel! Make sure the bot is Admin there first.</b>\n<code>{e}</code></blockquote>", parse_mode=ParseMode.HTML)
+            back_cb = "af_target_menu" if state == "ADD_TARGET_CHANNEL" else "af_main_menu"
+            markup = InlineKeyboardMarkup([[btn("Back", back_cb, "back", "⬅️")]])
+            await message.reply(
+                f"<blockquote>{pe('cross', '❌')} <b>Cannot Add Channel!</b>\nMake sure the bot is added as an <b>Admin</b> in that channel first.\n\n<code>{e}</code></blockquote>",
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML
+            )
             return message.stop_propagation()
 
-        await save_channel(ch_id, ch_title)
-        text, markup = await build_af_dashboard()
-        await message.reply(
-            f"<blockquote>{pe('check', '✅')} <b>Added Channel:</b> {ch_title} (<code>{ch_id}</code>)</blockquote>",
-            parse_mode=ParseMode.HTML
-        )
-        await message.reply(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+        if state == "SET_MAIN_CHANNEL":
+            await update_forward_setting("main_channel", ch_id)
+            markup = InlineKeyboardMarkup([[btn("Back to Panel", "af_home", "back", "⬅️", ButtonStyle.PRIMARY)]])
+            await message.reply(
+                f"<blockquote>{pe('check', '🎯')} <b>Mᴀɪɴ Sᴏᴜʀᴄᴇ Cʜᴀɴɴᴇʟ Sᴇᴛ!</b>\n\n"
+                f"• <b>Channel:</b> {ch_title}\n"
+                f"• <b>ID:</b> <code>{ch_id}</code></blockquote>",
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML
+            )
+        else:
+            await save_channel(ch_id, ch_title)
+            markup = InlineKeyboardMarkup([
+                [btn("Add Another", "af_add_ch", "check", "➕", ButtonStyle.SUCCESS),
+                 btn("Target Menu", "af_target_menu", "megaphone", "📡", ButtonStyle.PRIMARY)]
+            ])
+            await message.reply(
+                f"<blockquote>{pe('check', '✅')} <b>Tᴀʀɢᴇᴛ Cʜᴀɴɴᴇʟ Aᴅᴅᴇᴅ!</b>\n\n"
+                f"• <b>Channel:</b> {ch_title}\n"
+                f"• <b>ID:</b> <code>{ch_id}</code></blockquote>",
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML
+            )
         return message.stop_propagation()
 
     elif state in ["af_add_admin", "af_rem_admin"]:
@@ -392,20 +487,21 @@ async def catch_manual_inputs(client: Client, message: Message):
 
 
 # ==========================================
-# 6️⃣ REAL-TIME MAIN CHANNEL -> ALL CHANNELS FORWARDER
+# 5️⃣ REAL-TIME MAIN CHANNEL -> ADDED TARGET CHANNELS FORWARDER
 # ==========================================
 
 @Client.on_message(filters.channel, group=5)
 async def auto_forward_channel_post(client: Client, message: Message):
     cfg = await get_forward_settings()
     
-    # 1. Check if Auto-Forwarder is ON and Main Channel matches current channel
+    # 1. Check if Auto-Forwarder is ON and message is from Main Channel
     if not cfg.get("is_enabled", True):
         return
     main_ch_id = cfg.get("main_channel")
     if not main_ch_id or message.chat.id != main_ch_id:
         return
 
+    # 2. Fetch ONLY manually added Target Channels
     all_channels = await get_all_channels()
     target_ids = [ch["id"] for ch in all_channels if ch["id"] != main_ch_id]
     if not target_ids:
@@ -417,10 +513,8 @@ async def auto_forward_channel_post(client: Client, message: Message):
     for target_id in target_ids:
         try:
             if use_forward_tag:
-                # 🏷️ Forward WITH tag ("Forwarded from Main Channel")
                 await message.forward(chat_id=target_id)
             else:
-                # 🪄 Copy WITHOUT tag (Preserves caption, media & inline buttons!)
                 await message.copy(chat_id=target_id, reply_markup=message.reply_markup)
             success += 1
         except FloodWait as e:
@@ -434,8 +528,6 @@ async def auto_forward_channel_post(client: Client, message: Message):
             except Exception:
                 failed += 1
         except (ChatAdminRequired, ChannelPrivate):
-            # Bot was removed from this target channel
-            await delete_channel(target_id)
             failed += 1
         except Exception as e:
             print(f"[AutoForward Error] Target {target_id}: {e}")
@@ -451,10 +543,9 @@ async def auto_forward_channel_post(client: Client, message: Message):
                 f"<blockquote>{pe('bolt', '⚡')} <b>Aᴜᴛᴏ-Fᴏʀᴡᴀʀᴅ Rᴇᴘᴏʀᴛ</b>\n\n"
                 f"• <b>Source:</b> <code>{main_ch_id}</code>\n"
                 f"• <b>Mode:</b> {mode_str}\n"
-                f"• <b>Delivered:</b> <code>{success}</code> channels\n"
+                f"• <b>Delivered:</b> <code>{success}</code> added channels\n"
                 f"• <b>Failed:</b> <code>{failed}</code></blockquote>",
                 parse_mode=ParseMode.HTML
             )
         except Exception:
             pass
-            
