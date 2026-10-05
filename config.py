@@ -14,7 +14,7 @@ OWNER_ID = int(os.environ.get("OWNER_ID", "8147851167"))
 PORT = os.environ.get("PORT", "8012")
 
 # Database
-DB_URI = os.environ.get("DATABASE_URL", "mongodb+srv://probito140:umaid2008@cluster0.1utfc.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0")
+DB_URI = os.environ.get("DATABASE_URL", "mongodb+srv://zaid_db_user:UtVprsKQKad1WP7I@cluster0.qkcyy0u.mongodb.net/?appName=Cluster0")
 DB_NAME = os.environ.get("DATABASE_NAME", "link")
 # --- LOG CHANNEL ---
 DATABASE_CHANNEL = int(os.environ.get("DATABASE_CHANNEL", "-1003693002045"))
