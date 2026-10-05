@@ -7,10 +7,11 @@ database = dbclient[DB_NAME]
 
 user_data = database['users']
 admin_data = database['admins']
-banned_data = database['banned_users']
+channel_data = database['channels']
+settings_data = database['bot_settings']
 
 # ==========================================
-# 👥 USER MANAGEMENT
+# 👥 USER & ADMIN MANAGEMENT
 # ==========================================
 
 async def present_user(user_id: int):
@@ -22,18 +23,11 @@ async def add_user(user_id: int):
         await user_data.insert_one({'_id': user_id})
 
 async def full_userbase():
-    user_docs = user_data.find()
-    user_ids = []
-    async for doc in user_docs:
-        user_ids.append(doc['_id'])
-    return user_ids
+    docs = user_data.find()
+    return [doc['_id'] async for doc in docs]
 
 async def del_user(user_id: int):
     await user_data.delete_one({'_id': user_id})
-
-# ==========================================
-# 🛡️ ADMIN MANAGEMENT (UP TO 15)
-# ==========================================
 
 async def is_admin(user_id: int):
     found = await admin_data.find_one({'_id': user_id})
@@ -52,32 +46,58 @@ async def remove_admin(user_id: int):
     return False
 
 async def list_admins():
-    admin_docs = admin_data.find()
-    admin_ids = []
-    async for doc in admin_docs:
-        admin_ids.append(doc['_id'])
-    return admin_ids
+    docs = admin_data.find()
+    return [doc['_id'] async for doc in docs]
 
 # ==========================================
-# 🚫 BAN USER MANAGEMENT
+# 📣 CHANNEL MANAGEMENT
 # ==========================================
 
-async def ban_user_db(user_id: int):
-    found = await banned_data.find_one({'_id': user_id})
-    if not found:
-        await banned_data.insert_one({'_id': user_id})
+async def save_channel(chat_id: int, title: str = "Channel"):
+    await channel_data.update_one(
+        {'_id': chat_id},
+        {'$set': {'title': title}},
+        upsert=True
+    )
 
-async def unban_user_db(user_id: int):
-    await banned_data.delete_one({'_id': user_id})
+async def delete_channel(chat_id: int):
+    await channel_data.delete_one({'_id': chat_id})
+    # If deleted channel was Main Channel, reset it
+    cfg = await get_forward_settings()
+    if cfg.get("main_channel") == chat_id:
+        await update_forward_setting("main_channel", None)
 
-async def is_banned_db(user_id: int):
-    found = await banned_data.find_one({'_id': user_id})
-    return bool(found)
-
-async def get_banned_users():
-    docs = banned_data.find()
-    ids = []
+async def get_all_channels():
+    """Returns list of dicts: [{'id': -100xxx, 'title': 'Name'}, ...]"""
+    docs = channel_data.find()
+    channels = []
     async for doc in docs:
-        ids.append(doc['_id'])
-    return ids
+        channels.append({'id': doc['_id'], 'title': doc.get('title', f"ID: {doc['_id']}")})
+    channels.sort(key=lambda x: x['title'].lower())
+    return channels
+
+# ==========================================
+# ⚙️ AUTO-FORWARDER SETTINGS (PERSISTENT)
+# ==========================================
+
+DEFAULT_SETTINGS = {
+    '_id': 'forward_config',
+    'is_enabled': True,       # Master Switch ON/OFF
+    'forward_tag': False,     # False = Copy (No Tag), True = Forward (With Tag)
+    'main_channel': None      # Source Channel ID
+}
+
+async def get_forward_settings() -> dict:
+    doc = await settings_data.find_one({'_id': 'forward_config'})
+    if not doc:
+        await settings_data.insert_one(DEFAULT_SETTINGS)
+        return DEFAULT_SETTINGS.copy()
+    return doc
+
+async def update_forward_setting(key: str, value):
+    await settings_data.update_one(
+        {'_id': 'forward_config'},
+        {'$set': {key: value}},
+        upsert=True
+    )
     
