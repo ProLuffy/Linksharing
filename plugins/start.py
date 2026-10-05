@@ -4,10 +4,15 @@ from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, 
 from pyrogram.enums import ParseMode, ButtonStyle
 from pyrogram.errors import FloodWait, UserIsBlocked, InputUserDeactivated
 
-from database.database import add_user, del_user, full_userbase, is_admin
-from helper_func import is_owner_or_admin
-from config import START_PIC, START_MSG, HELP, ABOUT, OWNER_ID, ADMINS
+from database.database import (
+    add_user, del_user, full_userbase, is_admin,
+    get_all_channels, get_forward_settings
+)
+from config import START_PIC, OWNER_ID, ADMINS
 
+# ==========================================
+# ✨ PREMIUM CUSTOM EMOJI CONFIGURATION
+# ==========================================
 EMOJI = {
     "bolt": 5368324170671202286,
     "gear": 5341715473882955310,
@@ -34,9 +39,42 @@ def btn(text: str, callback_data: str, emoji_key: str, fallback_icon: str, style
     return InlineKeyboardButton(f"{fallback_icon} {text}", **kwargs)
 
 async def is_staff(user_id: int) -> bool:
+    if not user_id:
+        return False
     if user_id == OWNER_ID or user_id in ADMINS:
         return True
     return await is_admin(user_id)
+
+# ==========================================
+# 📝 UI TEXTS & MARKUPS
+# ==========================================
+
+AF_START_TEXT = (
+    f"<blockquote>{pe('bolt', '⚡')} <b>Wᴇʟᴄᴏᴍᴇ ᴛᴏ Aᴅᴠᴀɴᴄᴇᴅ Aᴜᴛᴏ-Fᴏʀᴡᴀʀᴅᴇʀ Bᴏᴛ!</b>\n\n"
+    f"Automatically route, clone, or forward posts from your <b>Main Source Channel</b> to unlimited <b>Target Channels</b> with zero latency!\n\n"
+    f"• {pe('check', '✅')} <b>Smart Forward Tag Toggle</b> (Clean Copy / Forward)\n"
+    f"• {pe('megaphone', '📡')} <b>Dynamic Target Channel Routing</b>\n"
+    f"• {pe('gear', '🔗')} <b>Instant 5-Min (1-User) Invite Link Generator</b>\n"
+    f"• {pe('shield', '🛡️')} <b>Enterprise FloodWait & Queue Protection</b></blockquote>"
+)
+
+AF_HELP_TEXT = (
+    f"<blockquote>{pe('gear', '📖')} <b>Aᴜᴛᴏ-Fᴏʀᴡᴀʀᴅᴇʀ • Hᴇʟᴘ & Cᴏᴍᴍᴀɴᴅs</b>\n\n"
+    f"<b>🛠️ Hᴏᴡ Tᴏ Cᴏɴғɪɢᴜʀᴇ:</b>\n"
+    f"1. Make this bot <b>Admin</b> in your Main Channel & Target Channels.\n"
+    f"2. Open <b>⚡ Auto-Forwarder Panel</b> and set your <b>🎯 Main Source Channel</b>.\n"
+    f"3. Go to <b>📡 Target Channels</b> ➔ <b>➕ Add</b> to connect channels where posts should be delivered.\n"
+    f"4. Toggle <b>🏷️ Forward Tag</b> (ON = Forwarded with tag | OFF = Copied without tag).\n"
+    f"5. Use <b>👁️ View Channels</b> to generate a <b>5-Min (1 Person Limit)</b> invite link for any channel!\n\n"
+    f"<b>⌨️ Aᴅᴍɪɴ Cᴏᴍᴍᴀɴᴅs:</b>\n"
+    f"• <code>/start</code> — Launch Main Control Center\n"
+    f"• <code>/panel</code> or <code>/forward</code> — Open Auto-Forwarder Dashboard\n"
+    f"• <code>/help</code> — Display System Documentation\n"
+    f"• <code>/broadcast</code> — Reply to any message to broadcast to all users\n"
+    f"• <code>/addadmin [ID]</code> — Authorize a new Bot Admin (Owner only)\n"
+    f"• <code>/deladmin [ID]</code> — Revoke Bot Admin access (Owner only)\n"
+    f"• <code>/sysinfo</code> — Check Engine & Queue Health Status</blockquote>"
+)
 
 def get_start_markup(is_admin_user: bool):
     buttons = []
@@ -47,13 +85,14 @@ def get_start_markup(is_admin_user: bool):
             btn("Bot Stats", "af_stats", "stats", "📊")
         ])
     buttons.extend([
-        [btn("Help", "help_cb", "gear", "📖"), btn("About", "about_cb", "bolt", "ℹ️")],
+        [btn("Help & Commands", "help_cb", "gear", "📖")],
         [btn("Close", "close_cb", "cross", "✖️", ButtonStyle.DANGER)]
     ])
     return InlineKeyboardMarkup(buttons)
 
+
 # ==========================================
-# 1️⃣ NORMAL /START COMMAND
+# 1️⃣ /START & /HELP HANDLERS
 # ==========================================
 
 @Client.on_message(filters.command("start") & filters.private)
@@ -66,18 +105,23 @@ async def start_command(client: Client, message: Message):
     try:
         await message.reply_photo(
             photo=START_PIC,
-            caption=START_MSG,
+            caption=AF_START_TEXT,
             reply_markup=markup,
             parse_mode=ParseMode.HTML
         )
     except Exception:
         await message.reply(
-            text=START_MSG,
+            text=AF_START_TEXT,
             reply_markup=markup,
             parse_mode=ParseMode.HTML
         )
 
-@Client.on_callback_query(filters.regex("^(start_cb|help_cb|about_cb|close_cb|af_stats)$"))
+@Client.on_message(filters.command("help") & filters.private)
+async def help_command(client: Client, message: Message):
+    markup = InlineKeyboardMarkup([[btn("Back to Home", "start_cb", "back", "⬅️")]])
+    await message.reply(AF_HELP_TEXT, reply_markup=markup, parse_mode=ParseMode.HTML)
+
+@Client.on_callback_query(filters.regex("^(start_cb|help_cb|close_cb|af_stats)$"))
 async def basic_nav_callbacks(client: Client, query: CallbackQuery):
     data = query.data
     user_id = query.from_user.id
@@ -89,38 +133,35 @@ async def basic_nav_callbacks(client: Client, query: CallbackQuery):
     elif data == "start_cb":
         markup = get_start_markup(staff)
         try:
-            await query.message.edit_caption(START_MSG, reply_markup=markup, parse_mode=ParseMode.HTML)
+            await query.message.edit_caption(AF_START_TEXT, reply_markup=markup, parse_mode=ParseMode.HTML)
         except Exception:
-            await query.message.edit_text(START_MSG, reply_markup=markup, parse_mode=ParseMode.HTML)
+            await query.message.edit_text(AF_START_TEXT, reply_markup=markup, parse_mode=ParseMode.HTML)
 
     elif data == "help_cb":
         markup = InlineKeyboardMarkup([[btn("Back to Home", "start_cb", "back", "⬅️")]])
         try:
-            await query.message.edit_caption(HELP, reply_markup=markup, parse_mode=ParseMode.HTML)
+            await query.message.edit_caption(AF_HELP_TEXT, reply_markup=markup, parse_mode=ParseMode.HTML)
         except Exception:
-            await query.message.edit_text(HELP, reply_markup=markup, parse_mode=ParseMode.HTML)
-
-    elif data == "about_cb":
-        markup = InlineKeyboardMarkup([[btn("Back to Home", "start_cb", "back", "⬅️")]])
-        try:
-            await query.message.edit_caption(ABOUT, reply_markup=markup, parse_mode=ParseMode.HTML)
-        except Exception:
-            await query.message.edit_text(ABOUT, reply_markup=markup, parse_mode=ParseMode.HTML)
+            await query.message.edit_text(AF_HELP_TEXT, reply_markup=markup, parse_mode=ParseMode.HTML)
 
     elif data == "af_stats":
         if not staff:
             return await query.answer("🚫 Admin only!", show_alert=True)
-        from database.database import get_all_channels
         users = await full_userbase()
         chs = await get_all_channels()
-        await query.answer(f"📊 Total Users: {len(users)} | Connected Channels: {len(chs)}", show_alert=True)
+        cfg = await get_forward_settings()
+        targets = [c for c in chs if c["id"] != cfg.get("main_channel")]
+        await query.answer(f"📊 Total Users: {len(users)} | Active Target Channels: {len(targets)}", show_alert=True)
+
 
 # ==========================================
-# 2️⃣ BROADCAST COMMAND (/broadcast)
+# 2️⃣ BROADCAST ENGINE (/broadcast)
 # ==========================================
 
-@Client.on_message(filters.command("broadcast") & filters.private & is_owner_or_admin)
+@Client.on_message(filters.command("broadcast") & filters.private)
 async def broadcast_handler(client: Client, message: Message):
+    if not await is_staff(message.from_user.id):
+        return
     if not message.reply_to_message:
         return await message.reply(
             f"<blockquote>{pe('cross', '⚠️')} <b>Reply to a message with <code>/broadcast</code> to send it to all users.</b></blockquote>",
@@ -148,8 +189,8 @@ async def broadcast_handler(client: Client, message: Message):
 
     await status.edit_text(
         f"<blockquote>{pe('check', '✅')} <b>Bʀᴏᴀᴅᴄᴀsᴛ Cᴏᴍᴘʟᴇᴛᴇᴅ!</b>\n\n"
-        f"• <b>Total:</b> <code>{len(users)}</code>\n"
-        f"• <b>Success:</b> <code>{success}</code>\n"
+        f"• <b>Total Users:</b> <code>{len(users)}</code>\n"
+        f"• <b>Delivered:</b> <code>{success}</code>\n"
         f"• <b>Failed/Blocked:</b> <code>{failed}</code></blockquote>",
         parse_mode=ParseMode.HTML
     )
