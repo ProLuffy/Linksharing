@@ -222,7 +222,7 @@ async def target_channels_submenu(client: Client, query: CallbackQuery):
             btn("Remove", "af_rem_list_0", "trash", "➖", ButtonStyle.DANGER)
         ],
         [btn(f"View Channels ({len(targets)})", "af_view_list_0", "bolt", "👁️", ButtonStyle.PRIMARY)],
-        [btn("Back to Panel", "af_home", "back", "⬅️️")]
+        [btn("Back to Panel", "af_home", "back", "⬅️")]
     ])
     try:
         await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
@@ -277,7 +277,7 @@ async def remove_target_list_ui(client: Client, query: CallbackQuery):
     if nav:
         buttons.append(nav)
 
-    buttons.append([btn("Back to Target Menu", "af_target_menu", "back", "⬅️️")])
+    buttons.append([btn("Back to Target Menu", "af_target_menu", "back", "⬅️")])
 
     text = (
         f"<blockquote>{pe('trash', '➖')} <b>Rᴇᴍᴏᴠᴇ Tᴀʀɢᴇᴛ Cʜᴀɴɴᴇʟ ({len(targets)})</b>\n\n"
@@ -396,7 +396,7 @@ async def generate_5min_1user_link(client: Client, query: CallbackQuery):
 
 
 # ==========================================
-# 4️⃣ MANAGE ADMINS (INLINE + COMMANDS)
+# 4️⃣ ADMIN MANAGEMENT (INLINE + COMMANDS)
 # ==========================================
 
 @Client.on_callback_query(filters.regex("^af_admins$"))
@@ -575,7 +575,17 @@ async def auto_forward_channel_post(client: Client, message: Message):
             if use_forward_tag:
                 await message.forward(chat_id=target_id)
             else:
-                await message.copy(chat_id=target_id, reply_markup=message.reply_markup)
+                # BYPASS: Explictly using .html and ParseMode.HTML to PRESERVE Premium Custom Emojis without forward tag!
+                kwargs = {"chat_id": target_id, "reply_markup": message.reply_markup}
+                if message.text:
+                    kwargs["text"] = message.text.html
+                    kwargs["parse_mode"] = ParseMode.HTML
+                elif message.caption:
+                    kwargs["caption"] = message.caption.html
+                    kwargs["parse_mode"] = ParseMode.HTML
+                
+                await message.copy(**kwargs)
+                
             success += 1
         except FloodWait as e:
             await asyncio.sleep(e.value + 1)
@@ -583,7 +593,14 @@ async def auto_forward_channel_post(client: Client, message: Message):
                 if use_forward_tag:
                     await message.forward(chat_id=target_id)
                 else:
-                    await message.copy(chat_id=target_id, reply_markup=message.reply_markup)
+                    kwargs = {"chat_id": target_id, "reply_markup": message.reply_markup}
+                    if message.text:
+                        kwargs["text"] = message.text.html
+                        kwargs["parse_mode"] = ParseMode.HTML
+                    elif message.caption:
+                        kwargs["caption"] = message.caption.html
+                        kwargs["parse_mode"] = ParseMode.HTML
+                    await message.copy(**kwargs)
                 success += 1
             except Exception:
                 failed += 1
@@ -596,14 +613,14 @@ async def auto_forward_channel_post(client: Client, message: Message):
         await asyncio.sleep(0.25)
 
     if cfg.get("log_enabled", False) and LOG_CHANNEL and (success > 0 or failed > 0):
-        mode_str = "Forwarded (With Tag)" if use_forward_tag else "Copied (No Tag)"
+        mode_str = "Forwarded (With Tag)" if use_forward_tag else "Copied (Clean, Emojis Retained)"
         try:
             await client.send_message(
                 LOG_CHANNEL,
                 f"<blockquote>{pe('bolt', '⚡')} <b>Aᴜᴛᴏ-Fᴏʀᴡᴀʀᴅ Rᴇᴘᴏʀᴛ</b>\n\n"
                 f"• <b>Source:</b> <code>{main_ch_id}</code>\n"
                 f"• <b>Mode:</b> {mode_str}\n"
-                f"• <b>Delivered:</b> <code>{success}</code> added channels\n"
+                f"• <b>Delivered:</b> <code>{success}</code> channels\n"
                 f"• <b>Failed:</b> <code>{failed}</code></blockquote>",
                 parse_mode=ParseMode.HTML
             )
