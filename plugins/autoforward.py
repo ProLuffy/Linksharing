@@ -575,17 +575,21 @@ async def auto_forward_channel_post(client: Client, message: Message):
             if use_forward_tag:
                 await message.forward(chat_id=target_id)
             else:
-                # BYPASS: Explictly using .html and ParseMode.HTML to PRESERVE Premium Custom Emojis without forward tag!
-                kwargs = {"chat_id": target_id, "reply_markup": message.reply_markup}
+                # FIXED: Text aur Media ko alag-alag handle kiya taaki premium emoji barkarar rahe!
                 if message.text:
-                    kwargs["text"] = message.text.html
-                    kwargs["parse_mode"] = ParseMode.HTML
-                elif message.caption:
-                    kwargs["caption"] = message.caption.html
-                    kwargs["parse_mode"] = ParseMode.HTML
-                
-                await message.copy(**kwargs)
-                
+                    await client.send_message(
+                        chat_id=target_id, 
+                        text=message.text.html, 
+                        reply_markup=message.reply_markup, 
+                        parse_mode=ParseMode.HTML
+                    )
+                else:
+                    await message.copy(
+                        chat_id=target_id, 
+                        caption=message.caption.html if message.caption else "", 
+                        reply_markup=message.reply_markup, 
+                        parse_mode=ParseMode.HTML
+                    )
             success += 1
         except FloodWait as e:
             await asyncio.sleep(e.value + 1)
@@ -593,14 +597,10 @@ async def auto_forward_channel_post(client: Client, message: Message):
                 if use_forward_tag:
                     await message.forward(chat_id=target_id)
                 else:
-                    kwargs = {"chat_id": target_id, "reply_markup": message.reply_markup}
                     if message.text:
-                        kwargs["text"] = message.text.html
-                        kwargs["parse_mode"] = ParseMode.HTML
-                    elif message.caption:
-                        kwargs["caption"] = message.caption.html
-                        kwargs["parse_mode"] = ParseMode.HTML
-                    await message.copy(**kwargs)
+                        await client.send_message(chat_id=target_id, text=message.text.html, reply_markup=message.reply_markup, parse_mode=ParseMode.HTML)
+                    else:
+                        await message.copy(chat_id=target_id, caption=message.caption.html if message.caption else "", reply_markup=message.reply_markup, parse_mode=ParseMode.HTML)
                 success += 1
             except Exception:
                 failed += 1
