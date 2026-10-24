@@ -1,4 +1,3 @@
-# +++ Made By Obito [@i_killed_my_clan] +++
 import motor.motor_asyncio
 from config import DB_URI, DB_NAME
 
@@ -50,7 +49,7 @@ async def list_admins():
     return [doc['_id'] async for doc in docs]
 
 # ==========================================
-# 📣 CHANNEL MANAGEMENT
+# 📣 CHANNEL DATA MANAGEMENT (NAMES/TITLES)
 # ==========================================
 
 async def save_channel(chat_id: int, title: str = "Channel"):
@@ -60,31 +59,24 @@ async def save_channel(chat_id: int, title: str = "Channel"):
         upsert=True
     )
 
-async def delete_channel(chat_id: int):
-    await channel_data.delete_one({'_id': chat_id})
-    # If deleted channel was Main Channel, reset it
-    cfg = await get_forward_settings()
-    if cfg.get("main_channel") == chat_id:
-        await update_forward_setting("main_channel", None)
-
 async def get_all_channels():
-    """Returns list of dicts: [{'id': -100xxx, 'title': 'Name'}, ...]"""
     docs = channel_data.find()
     channels = []
     async for doc in docs:
         channels.append({'id': doc['_id'], 'title': doc.get('title', f"ID: {doc['_id']}")})
-    channels.sort(key=lambda x: x['title'].lower())
     return channels
 
 # ==========================================
-# ⚙️ AUTO-FORWARDER SETTINGS (PERSISTENT)
+# ⚙️ AUTO-FORWARDER SETTINGS (MULTI-CHANNEL)
 # ==========================================
 
 DEFAULT_SETTINGS = {
     '_id': 'forward_config',
     'is_enabled': True,       # Master Switch ON/OFF
     'forward_tag': False,     # False = Copy (No Tag), True = Forward (With Tag)
-    'main_channel': None      # Source Channel ID
+    'log_enabled': False,     # Log Channel Switch
+    'main_channels': [],      # MULTIPLE Source Channels
+    'target_channels': []     # MULTIPLE Target Channels
 }
 
 async def get_forward_settings() -> dict:
@@ -92,6 +84,12 @@ async def get_forward_settings() -> dict:
     if not doc:
         await settings_data.insert_one(DEFAULT_SETTINGS)
         return DEFAULT_SETTINGS.copy()
+    
+    # Ensure lists exist for older databases
+    if 'main_channels' not in doc:
+        doc['main_channels'] = []
+    if 'target_channels' not in doc:
+        doc['target_channels'] = []
     return doc
 
 async def update_forward_setting(key: str, value):
@@ -100,4 +98,12 @@ async def update_forward_setting(key: str, value):
         {'$set': {key: value}},
         upsert=True
     )
+
+# Helpers to manage the Multiple Channels arrays
+async def add_ch_to_list(list_type: str, chat_id: int):
+    # list_type: "main_channels" or "target_channels"
+    await settings_data.update_one({'_id': 'forward_config'}, {'$addToSet': {list_type: chat_id}}, upsert=True)
+
+async def rem_ch_from_list(list_type: str, chat_id: int):
+    await settings_data.update_one({'_id': 'forward_config'}, {'$pull': {list_type: chat_id}}, upsert=True)
     
