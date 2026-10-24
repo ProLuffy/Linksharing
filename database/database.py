@@ -59,6 +59,15 @@ async def save_channel(chat_id: int, title: str = "Channel"):
         upsert=True
     )
 
+# 🛑 YAHAN THA WO GAYAB HUA CODE!
+async def delete_channel(chat_id: int):
+    await channel_data.delete_one({'_id': chat_id})
+    # Clean up from both main and target lists automatically
+    await settings_data.update_one(
+        {'_id': 'forward_config'},
+        {'$pull': {'main_channels': chat_id, 'target_channels': chat_id}}
+    )
+
 async def get_all_channels():
     docs = channel_data.find()
     channels = []
@@ -101,7 +110,6 @@ async def update_forward_setting(key: str, value):
 
 # Helpers to manage the Multiple Channels arrays
 async def add_ch_to_list(list_type: str, chat_id: int):
-    # list_type: "main_channels" or "target_channels"
     await settings_data.update_one({'_id': 'forward_config'}, {'$addToSet': {list_type: chat_id}}, upsert=True)
 
 async def rem_ch_from_list(list_type: str, chat_id: int):
