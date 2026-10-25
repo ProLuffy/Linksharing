@@ -357,43 +357,42 @@ async def generate_group_5min_link(client: Client, query: CallbackQuery):
 
 
 # ==========================================
-# 5️⃣ CATCH MANUAL INPUTS (CHANNELS & GROUPS)
+# 5️⃣ CATCH MANUAL INPUTS (CHANNELS & ADMINS)
 # ==========================================
 
-@Client.on_message(filters.private & ~filters.command(["start", "help", "panel", "forward", "settings", "broadcast", "sysinfo"]), group=-2)
+@Client.on_message(filters.private & ~filters.command(["start", "help", "panel", "forward", "settings", "broadcast", "addadmin", "deladmin", "removeadmin", "sysinfo"]), group=-2)
 async def catch_manual_inputs(client: Client, message: Message):
     uid = message.from_user.id
-    if uid not in INPUT_STATE: return
+    if uid not in INPUT_STATE:
+        return
     if not await is_staff(uid):
         INPUT_STATE.pop(uid, None)
         return
 
-    state_data = INPUT_STATE.pop(uid)
-    action = state_data.get("action")
+    state = INPUT_STATE.pop(uid)
 
-    if action == "CREATE_GROUP":
-        gname = message.text.strip()
-        gid = await create_new_group(gname)
-        markup = InlineKeyboardMarkup([[btn("Configure Group Now", f"af_gview_{gid}", "bolt", "📁", ButtonStyle.SUCCESS)]])
-        await message.reply(f"<blockquote>{pe('check', '✅')} <b>Gʀᴏᴜᴘ Cʀᴇᴀᴛᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>\n\nName: <code>{gname}</code></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
-        return message.stop_propagation()
-
-    elif action == "ADD_GRP_CH":
-        list_type = state_data.get("type") # "main" or "target"
-        gid = state_data.get("gid")
-        db_list = f"{list_type}s"
-        
-        cb_back = f"af_chmenu_{list_type}_{gid}"
-        
+    if state in ["ADD_TARGET_CHANNEL", "SET_MAIN_CHANNEL"]:
         ch_id = None
-        if message.forward_from_chat:
+        
+        # 🔥 FIX FOR PYROGRAM V2 (Forward Origin Update)
+        if getattr(message, "forward_origin", None):
+            if getattr(message.forward_origin, "chat", None):
+                ch_id = message.forward_origin.chat.id
+            elif getattr(message.forward_origin, "sender_chat", None):
+                ch_id = message.forward_origin.sender_chat.id
+        elif getattr(message, "forward_from_chat", None):
             ch_id = message.forward_from_chat.id
         elif message.text and message.text.strip().lstrip("-").isdigit():
             ch_id = int(message.text.strip())
 
-        markup = InlineKeyboardMarkup([[btn("Back", cb_back, "back", "⬅️")]])
         if not ch_id:
-            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Invalid Input!</b> Send a forwarded post or valid Channel ID.</blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+            back_cb = "af_target_menu" if state == "ADD_TARGET_CHANNEL" else "af_main_menu"
+            markup = InlineKeyboardMarkup([[btn("Back", back_cb, "back", "⬅️")]])
+            await message.reply(
+                f"<blockquote>{pe('cross', '❌')} <b>Invalid Input!</b>\nPlease forward a post from the channel or send a valid Channel ID (<code>-100...</code>).</blockquote>",
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML
+            )
             return message.stop_propagation()
 
         try:
@@ -403,22 +402,55 @@ async def catch_manual_inputs(client: Client, message: Message):
             if str(bot_member.status) not in ["ChatMemberStatus.ADMINISTRATOR", "ChatMemberStatus.OWNER", "administrator", "creator"]:
                 raise Exception("Bot is not an Administrator in this channel.")
         except Exception as e:
-            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Cannot Add Channel!</b>\nMake sure the bot is <b>Admin</b>.\n<code>{e}</code></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+            back_cb = "af_target_menu" if state == "ADD_TARGET_CHANNEL" else "af_main_menu"
+            markup = InlineKeyboardMarkup([[btn("Back", back_cb, "back", "⬅️")]])
+            await message.reply(
+                f"<blockquote>{pe('cross', '❌')} <b>Cannot Add Channel!</b>\nMake sure the bot is added as an <b>Admin</b> in that channel first.\n\n<code>{e}</code></blockquote>",
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML
+            )
             return message.stop_propagation()
 
-        await save_channel(ch_id, ch_title)
-        await add_ch_to_group(gid, db_list, ch_id)
-        
-        success_markup = InlineKeyboardMarkup([
-            [btn("Add Another", f"af_chadd_{list_type}_{gid}", "check", "➕", ButtonStyle.SUCCESS),
-             btn("Back to Group", cb_back, "bolt", "📁", ButtonStyle.PRIMARY)]
-        ])
-        await message.reply(
-            f"<blockquote>{pe('check', '✅')} <b>Cʜᴀɴɴᴇʟ Lɪɴᴋᴇᴅ ᴛᴏ Gʀᴏᴜᴘ!</b>\n\n• <b>Channel:</b> {ch_title}\n• <b>Role:</b> {list_type.capitalize()}</blockquote>",
-            reply_markup=success_markup, parse_mode=ParseMode.HTML
-        )
+        if state == "SET_MAIN_CHANNEL":
+            await update_forward_setting("main_channel", ch_id)
+            markup = InlineKeyboardMarkup([[btn("Back to Panel", "af_home", "back", "⬅️", ButtonStyle.PRIMARY)]])
+            await message.reply(
+                f"<blockquote>{pe('check', '🎯')} <b>Mᴀɪɴ Sᴏᴜʀᴄᴇ Cʜᴀɴɴᴇʟ Sᴇᴛ!</b>\n\n"
+                f"• <b>Channel:</b> {ch_title}\n"
+                f"• <b>ID:</b> <code>{ch_id}</code></blockquote>",
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML
+            )
+        else:
+            await save_channel(ch_id, ch_title)
+            markup = InlineKeyboardMarkup([
+                [btn("Add Another", "af_add_ch", "check", "➕", ButtonStyle.SUCCESS),
+                 btn("Target Menu", "af_target_menu", "megaphone", "📡", ButtonStyle.PRIMARY)]
+            ])
+            await message.reply(
+                f"<blockquote>{pe('check', '✅')} <b>Tᴀʀɢᴇᴛ Cʜᴀɴɴᴇʟ Aᴅᴅᴇᴅ!</b>\n\n"
+                f"• <b>Channel:</b> {ch_title}\n"
+                f"• <b>ID:</b> <code>{ch_id}</code></blockquote>",
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML
+            )
         return message.stop_propagation()
 
+    elif state in ["af_add_admin", "af_rem_admin"]:
+        try:
+            target_id = int(message.text.strip())
+        except Exception:
+            await message.reply("❌ Invalid User ID!")
+            return message.stop_propagation()
+
+        markup = InlineKeyboardMarkup([[btn("Back to Admins", "af_admins", "back", "⬅️")]])
+        if state == "af_add_admin":
+            await add_admin(target_id)
+            await message.reply(f"<blockquote>{pe('check', '✅')} <b>Added <code>{target_id}</code> as Admin!</b></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+        else:
+            await remove_admin(target_id)
+            await message.reply(f"<blockquote>{pe('trash', '🗑️')} <b>Removed <code>{target_id}</code> from Admins!</b></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+        return message.stop_propagation()
 
 # ==========================================
 # 6️⃣ REAL-TIME GROUP-BASED ROUTING ENGINE
