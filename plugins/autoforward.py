@@ -408,9 +408,88 @@ async def catch_manual_inputs(client: Client, message: Message):
             if str(bot_member.status) not in ["ChatMemberStatus.ADMINISTRATOR", "ChatMemberStatus.OWNER", "administrator", "creator"]:
                 raise Exception("Bot is not an Administrator in this channel.")
         except Exception as e:
-            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Cannot Add Channel!</b>\nMake sure the bot is <b>Admin</b> in that channel.\n<code>{e}</code></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+# ==========================================
+# 5️⃣ CATCH MANUAL INPUTS (BULLETPROOF FIX)
+# ==========================================
+
+@Client.on_message(filters.private & ~filters.command(["start", "help", "panel", "forward", "settings", "broadcast", "sysinfo", "addadmin", "deladmin", "removeadmin"]), group=-2)
+async def catch_manual_inputs(client: Client, message: Message):
+    if not message.from_user: return
+    uid = message.from_user.id
+    
+    if uid not in INPUT_STATE: 
+        return
+        
+    if not await is_staff(uid):
+        INPUT_STATE.pop(uid, None)
+        return
+
+    state_data = INPUT_STATE.pop(uid)
+    action = state_data.get("action")
+
+    if action == "CREATE_GROUP":
+        gname = message.text.strip() if message.text else "New Group"
+        gid = await create_new_group(gname)
+        markup = InlineKeyboardMarkup([[btn("Configure Group Now", f"af_gview_{gid}", "bolt", "📁", ButtonStyle.SUCCESS)]])
+        await message.reply(f"<blockquote>{pe('check', '✅')} <b>Gʀᴏᴜᴘ Cʀᴇᴀᴛᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>\n\nName: <code>{gname}</code></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+        return message.stop_propagation()
+
+    elif action == "ADD_GRP_CH":
+        list_type = state_data.get("type") # "main" or "target"
+        gid = state_data.get("gid")
+        db_list = f"{list_type}s"
+        cb_back = f"af_chmenu_{list_type}_{gid}"
+        
+        ch_id = None
+        
+        # 🔥 100% BULLETPROOF ID EXTRACTION
+        try:
+            # 1. Check for Pyrogram V1 Forward
+            if hasattr(message, "forward_from_chat") and message.forward_from_chat:
+                ch_id = message.forward_from_chat.id
+        except Exception:
+            pass
+            
+        if not ch_id:
+            try:
+                # 2. Check for Pyrogram V2 Forward
+                if hasattr(message, "forward_origin") and message.forward_origin:
+                    if hasattr(message.forward_origin, "chat") and message.forward_origin.chat:
+                        ch_id = message.forward_origin.chat.id
+                    elif hasattr(message.forward_origin, "sender_chat") and message.forward_origin.sender_chat:
+                        ch_id = message.forward_origin.sender_chat.id
+            except Exception:
+                pass
+
+        if not ch_id and message.text:
+            # 3. Check for Manual ID Input
+            txt = message.text.strip()
+            if txt.startswith("-100") and txt[1:].isdigit():
+                ch_id = int(txt)
+            elif txt.isdigit():
+                ch_id = int(txt)
+
+        markup = InlineKeyboardMarkup([[btn("Back", cb_back, "back", "⬅️")]])
+        
+        if not ch_id:
+            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>ID Not Found!</b>\nPlease forward a valid post from your channel, or just copy-paste the Channel ID (e.g. <code>-100123456789</code>) directly.</blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
             return message.stop_propagation()
 
+        # TRY TO ACCESS CHANNEL
+        try:
+            chat = await client.get_chat(ch_id)
+            ch_title = chat.title or f"Channel {ch_id}"
+            
+            bot_member = await client.get_chat_member(ch_id, "me")
+            status = str(bot_member.status).lower()
+            if "admin" not in status and "owner" not in status and "creator" not in status:
+                raise Exception(f"Bot is not an Admin! Current status: {status}")
+                
+        except Exception as e:
+            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Channel Access Failed!</b>\n\n<b>Error:</b> <code>{e}</code>\n\n<i>Make sure you added the bot to the channel and gave it Admin rights BEFORE sending the ID/Forward!</i></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+            return message.stop_propagation()
+
+        # SUCCESS
         await save_channel(ch_id, ch_title)
         await add_ch_to_group(gid, db_list, ch_id)
         
@@ -419,9 +498,25 @@ async def catch_manual_inputs(client: Client, message: Message):
              btn("Back to Group", cb_back, "bolt", "📁", ButtonStyle.PRIMARY)]
         ])
         await message.reply(
-            f"<blockquote>{pe('check', '✅')} <b>Cʜᴀɴɴᴇʟ Lɪɴᴋᴇᴅ ᴛᴏ Gʀᴏᴜᴘ!</b>\n\n• <b>Channel:</b> {ch_title}\n• <b>Role:</b> {list_type.capitalize()}</blockquote>",
+            f"<blockquote>{pe('check', '✅')} <b>Cʜᴀɴɴᴇʟ Lɪɴᴋᴇᴅ ᴛᴏ Gʀᴏᴜᴘ!</b>\n\n• <b>Channel:</b> {ch_title}\n• <b>ID:</b> <code>{ch_id}</code>\n• <b>Role:</b> {list_type.capitalize()}</blockquote>",
             reply_markup=success_markup, parse_mode=ParseMode.HTML
         )
+        return message.stop_propagation()
+
+    elif action in ["af_add_admin", "af_rem_admin"]:
+        try:
+            target_id = int(message.text.strip())
+        except Exception:
+            await message.reply("❌ Invalid User ID!")
+            return message.stop_propagation()
+
+        markup = InlineKeyboardMarkup([[btn("Back to Admins", "af_admins", "back", "⬅️")]])
+        if action == "af_add_admin":
+            await add_admin(target_id)
+            await message.reply(f"<blockquote>{pe('check', '✅')} <b>Added <code>{target_id}</code> as Admin!</b></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+        else:
+            await remove_admin(target_id)
+            await message.reply(f"<blockquote>{pe('trash', '🗑️')} <b>Removed <code>{target_id}</code> from Admins!</b></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
         return message.stop_propagation()
 
 
