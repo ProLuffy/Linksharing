@@ -147,7 +147,7 @@ async def create_group_prompt(client: Client, query: CallbackQuery):
 async def view_specific_group(client: Client, query: CallbackQuery):
     if not await is_staff(query.from_user.id): return
     INPUT_STATE.pop(query.from_user.id, None)
-    gid = query.data.split("af_gview_")[1]
+    gid = query.data.replace("af_gview_", "") # FIXED parsing
     
     cfg = await get_forward_settings()
     groups = cfg.get("routing_groups", {})
@@ -180,7 +180,7 @@ async def view_specific_group(client: Client, query: CallbackQuery):
 @Client.on_callback_query(filters.regex("^af_gdel_"))
 async def delete_group_cb(client: Client, query: CallbackQuery):
     if not await is_staff(query.from_user.id): return
-    gid = query.data.split("af_gdel_")[1]
+    gid = query.data.replace("af_gdel_", "") # FIXED parsing
     await delete_routing_group(gid)
     await query.answer("🗑️ Group Deleted!", show_alert=True)
     query.data = "af_group_list_0"
@@ -195,9 +195,10 @@ async def delete_group_cb(client: Client, query: CallbackQuery):
 async def group_channel_menu(client: Client, query: CallbackQuery):
     if not await is_staff(query.from_user.id): return
     INPUT_STATE.pop(query.from_user.id, None)
+    
     parts = query.data.split("_")
-    list_type = parts[2] # "main" or "target"
-    gid = parts[3]
+    list_type = parts[2] 
+    gid = f"{parts[3]}_{parts[4]}" # 🔥 BUG FIXED HERE (Re-joining grp_timestamp)
     
     cfg = await get_forward_settings()
     gdata = cfg.get("routing_groups", {}).get(gid, {})
@@ -230,9 +231,10 @@ async def group_channel_menu(client: Client, query: CallbackQuery):
 @Client.on_callback_query(filters.regex("^af_chadd_"))
 async def add_group_ch_prompt(client: Client, query: CallbackQuery):
     if not await is_staff(query.from_user.id): return
+    
     parts = query.data.split("_")
     list_type = parts[2]
-    gid = parts[3]
+    gid = f"{parts[3]}_{parts[4]}" # 🔥 BUG FIXED HERE
     
     INPUT_STATE[query.from_user.id] = {"action": "ADD_GRP_CH", "type": list_type, "gid": gid}
     
@@ -253,11 +255,12 @@ async def add_group_ch_prompt(client: Client, query: CallbackQuery):
 @Client.on_callback_query(filters.regex("^(af_chrem_|af_chview_)"))
 async def show_group_ch_lists(client: Client, query: CallbackQuery):
     if not await is_staff(query.from_user.id): return
+    
     parts = query.data.split("_")
     action = "rem" if "rem" in parts[1] else "view"
     list_type = parts[2]
-    gid = parts[3]
-    page = int(parts[4])
+    gid = f"{parts[3]}_{parts[4]}" # 🔥 BUG FIXED HERE
+    page = int(parts[5]) # FIXED PARSING
     
     cfg = await get_forward_settings()
     db_channels = await get_all_channels()
@@ -303,11 +306,12 @@ async def show_group_ch_lists(client: Client, query: CallbackQuery):
 @Client.on_callback_query(filters.regex("^af_gdelch_"))
 async def execute_group_ch_remove(client: Client, query: CallbackQuery):
     if not await is_staff(query.from_user.id): return
+    
     parts = query.data.split("_")
     list_type = parts[2]
-    gid = parts[3]
-    cid = int(parts[4])
-    page = int(parts[5])
+    gid = f"{parts[3]}_{parts[4]}" # 🔥 BUG FIXED HERE
+    cid = int(parts[5])
+    page = int(parts[6])
     
     await rem_ch_from_group(gid, f"{list_type}s", cid)
     await query.answer("🗑️ Channel Unlinked from Group!", show_alert=True)
@@ -318,11 +322,12 @@ async def execute_group_ch_remove(client: Client, query: CallbackQuery):
 @Client.on_callback_query(filters.regex("^af_glink_"))
 async def generate_group_5min_link(client: Client, query: CallbackQuery):
     if not await is_staff(query.from_user.id): return
+    
     parts = query.data.split("_")
     list_type = parts[2]
-    gid = parts[3]
-    ch_id = int(parts[4])
-    page = int(parts[5])
+    gid = f"{parts[3]}_{parts[4]}" # 🔥 BUG FIXED HERE
+    ch_id = int(parts[5])
+    page = int(parts[6])
 
     await query.answer("🔗 Generating 5-Min (1 User) Invite Link...", show_alert=False)
     try:
@@ -355,17 +360,14 @@ async def generate_group_5min_link(client: Client, query: CallbackQuery):
 
 
 # ==========================================
-# 5️⃣ CATCH MANUAL INPUTS (BULLETPROOF FIX)
+# 5️⃣ CATCH MANUAL INPUTS (WITH DB SAFETY CHECK)
 # ==========================================
 
 @Client.on_message(filters.private & ~filters.command(["start", "help", "panel", "forward", "settings", "broadcast", "sysinfo", "addadmin", "deladmin", "removeadmin"]), group=-2)
 async def catch_manual_inputs(client: Client, message: Message):
     if not message.from_user: return
     uid = message.from_user.id
-    
-    if uid not in INPUT_STATE: 
-        return
-        
+    if uid not in INPUT_STATE: return
     if not await is_staff(uid):
         INPUT_STATE.pop(uid, None)
         return
@@ -388,9 +390,8 @@ async def catch_manual_inputs(client: Client, message: Message):
         
         ch_id = None
         
-        # 🔥 100% BULLETPROOF ID EXTRACTION
+        # Extractor for all Pyrogram versions
         try:
-            # 1. Check for Pyrogram V1 Forward
             if hasattr(message, "forward_from_chat") and message.forward_from_chat:
                 ch_id = message.forward_from_chat.id
         except Exception:
@@ -398,7 +399,6 @@ async def catch_manual_inputs(client: Client, message: Message):
             
         if not ch_id:
             try:
-                # 2. Check for Pyrogram V2 Forward
                 if hasattr(message, "forward_origin") and message.forward_origin:
                     if hasattr(message.forward_origin, "chat") and message.forward_origin.chat:
                         ch_id = message.forward_origin.chat.id
@@ -408,7 +408,6 @@ async def catch_manual_inputs(client: Client, message: Message):
                 pass
 
         if not ch_id and message.text:
-            # 3. Check for Manual ID Input
             txt = message.text.strip()
             if txt.startswith("-100") and txt[1:].isdigit():
                 ch_id = int(txt)
@@ -421,7 +420,6 @@ async def catch_manual_inputs(client: Client, message: Message):
             await message.reply(f"<blockquote>{pe('cross', '❌')} <b>ID Not Found!</b>\nPlease forward a valid post from your channel, or just copy-paste the Channel ID (e.g. <code>-100123456789</code>) directly.</blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
             return message.stop_propagation()
 
-        # TRY TO ACCESS CHANNEL
         try:
             chat = await client.get_chat(ch_id)
             ch_title = chat.title or f"Channel {ch_id}"
@@ -435,9 +433,15 @@ async def catch_manual_inputs(client: Client, message: Message):
             await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Channel Access Failed!</b>\n\n<b>Error:</b> <code>{e}</code>\n\n<i>Make sure you added the bot to the channel and gave it Admin rights BEFORE sending the ID/Forward!</i></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
             return message.stop_propagation()
 
-        # SUCCESS
+        # Database Saving
         await save_channel(ch_id, ch_title)
         await add_ch_to_group(gid, db_list, ch_id)
+        
+        # 🚨 SAFETY VERIFICATION CHECK 🚨
+        cfg = await get_forward_settings()
+        if ch_id not in cfg.get("routing_groups", {}).get(gid, {}).get(db_list, []):
+            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Database Error!</b>\nCould not save channel to this group. Group might have been deleted.</blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+            return message.stop_propagation()
         
         success_markup = InlineKeyboardMarkup([
             [btn("Add Another", f"af_chadd_{list_type}_{gid}", "check", "➕", ButtonStyle.SUCCESS),
@@ -447,22 +451,6 @@ async def catch_manual_inputs(client: Client, message: Message):
             f"<blockquote>{pe('check', '✅')} <b>Cʜᴀɴɴᴇʟ Lɪɴᴋᴇᴅ ᴛᴏ Gʀᴏᴜᴘ!</b>\n\n• <b>Channel:</b> {ch_title}\n• <b>ID:</b> <code>{ch_id}</code>\n• <b>Role:</b> {list_type.capitalize()}</blockquote>",
             reply_markup=success_markup, parse_mode=ParseMode.HTML
         )
-        return message.stop_propagation()
-
-    elif action in ["af_add_admin", "af_rem_admin"]:
-        try:
-            target_id = int(message.text.strip())
-        except Exception:
-            await message.reply("❌ Invalid User ID!")
-            return message.stop_propagation()
-
-        markup = InlineKeyboardMarkup([[btn("Back to Admins", "af_admins", "back", "⬅️")]])
-        if action == "af_add_admin":
-            await add_admin(target_id)
-            await message.reply(f"<blockquote>{pe('check', '✅')} <b>Added <code>{target_id}</code> as Admin!</b></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
-        else:
-            await remove_admin(target_id)
-            await message.reply(f"<blockquote>{pe('trash', '🗑️')} <b>Removed <code>{target_id}</code> from Admins!</b></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
         return message.stop_propagation()
 
 
@@ -500,7 +488,6 @@ async def auto_forward_channel_post(client: Client, message: Message):
             if use_forward_tag:
                 await message.forward(chat_id=target_id)
             else:
-                # 🔥 PREMIUM EMOJI BYPASS FIX (No Tag Copy)
                 if message.text:
                     await client.send_message(chat_id=target_id, text=message.text.html, reply_markup=message.reply_markup, parse_mode=ParseMode.HTML)
                 else:
