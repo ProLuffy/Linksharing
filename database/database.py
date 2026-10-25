@@ -1,4 +1,5 @@
 import motor.motor_asyncio
+import time
 from config import DB_URI, DB_NAME
 
 dbclient = motor.motor_asyncio.AsyncIOMotorClient(DB_URI)
@@ -59,14 +60,21 @@ async def save_channel(chat_id: int, title: str = "Channel"):
         upsert=True
     )
 
-# 🛑 YAHAN THA WO GAYAB HUA CODE!
 async def delete_channel(chat_id: int):
     await channel_data.delete_one({'_id': chat_id})
-    # Clean up from both main and target lists automatically
-    await settings_data.update_one(
-        {'_id': 'forward_config'},
-        {'$pull': {'main_channels': chat_id, 'target_channels': chat_id}}
-    )
+    # Clean up from all groups
+    cfg = await get_forward_settings()
+    groups = cfg.get("routing_groups", {})
+    changed = False
+    for gid, gdata in groups.items():
+        if chat_id in gdata.get("mains", []):
+            gdata["mains"].remove(chat_id)
+            changed = True
+        if chat_id in gdata.get("targets", []):
+            gdata["targets"].remove(chat_id)
+            changed = True
+    if changed:
+        await update_forward_setting("routing_groups", groups)
 
 async def get_all_channels():
     docs = channel_data.find()
@@ -76,16 +84,15 @@ async def get_all_channels():
     return channels
 
 # ==========================================
-# ⚙️ AUTO-FORWARDER SETTINGS (MULTI-CHANNEL)
+# ⚙️ AUTO-FORWARDER SETTINGS (GROUP BASED)
 # ==========================================
 
 DEFAULT_SETTINGS = {
     '_id': 'forward_config',
-    'is_enabled': True,       # Master Switch ON/OFF
-    'forward_tag': False,     # False = Copy (No Tag), True = Forward (With Tag)
-    'log_enabled': False,     # Log Channel Switch
-    'main_channels': [],      # MULTIPLE Source Channels
-    'target_channels': []     # MULTIPLE Target Channels
+    'is_enabled': True,       
+    'forward_tag': False,     
+    'log_enabled': False,     
+    'routing_groups': {}      # Format: {"group_id": {"name": "Group A", "mains": [], "targets": []}}
 }
 
 async def get_forward_settings() -> dict:
@@ -93,12 +100,8 @@ async def get_forward_settings() -> dict:
     if not doc:
         await settings_data.insert_one(DEFAULT_SETTINGS)
         return DEFAULT_SETTINGS.copy()
-    
-    # Ensure lists exist for older databases
-    if 'main_channels' not in doc:
-        doc['main_channels'] = []
-    if 'target_channels' not in doc:
-        doc['target_channels'] = []
+    if 'routing_groups' not in doc:
+        doc['routing_groups'] = {}
     return doc
 
 async def update_forward_setting(key: str, value):
@@ -108,10 +111,35 @@ async def update_forward_setting(key: str, value):
         upsert=True
     )
 
-# Helpers to manage the Multiple Channels arrays
-async def add_ch_to_list(list_type: str, chat_id: int):
-    await settings_data.update_one({'_id': 'forward_config'}, {'$addToSet': {list_type: chat_id}}, upsert=True)
+# --- GROUP HELPERS ---
+async def create_new_group(name: str):
+    cfg = await get_forward_settings()
+    groups = cfg.get("routing_groups", {})
+    group_id = f"grp_{int(time.time())}"
+    groups[group_id] = {"name": name, "mains": [], "targets": []}
+    await update_forward_setting("routing_groups", groups)
+    return group_id
 
-async def rem_ch_from_list(list_type: str, chat_id: int):
-    await settings_data.update_one({'_id': 'forward_config'}, {'$pull': {list_type: chat_id}}, upsert=True)
-    
+async def delete_routing_group(group_id: str):
+    cfg = await get_forward_settings()
+    groups = cfg.get("routing_groups", {})
+    if group_id in groups:
+        del groups[group_id]
+        await update_forward_setting("routing_groups", groups)
+
+async def add_ch_to_group(group_id: str, list_type: str, chat_id: int):
+    # list_type = "mains" or "targets"
+    cfg = await get_forward_settings()
+    groups = cfg.get("routing_groups", {})
+    if group_id in groups:
+        if chat_id not in groups[group_id][list_type]:
+            groups[group_id][list_type].append(chat_id)
+            await update_forward_setting("routing_groups", groups)
+
+async def rem_ch_from_group(group_id: str, list_type: str, chat_id: int):
+    cfg = await get_forward_settings()
+    groups = cfg.get("routing_groups", {})
+    if group_id in groups and chat_id in groups[group_id][list_type]:
+        groups[group_id][list_type].remove(chat_id)
+        await update_forward_setting("routing_groups", groups)
+        
