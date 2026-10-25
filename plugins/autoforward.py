@@ -355,60 +355,6 @@ async def generate_group_5min_link(client: Client, query: CallbackQuery):
 
 
 # ==========================================
-# 5️⃣ CATCH MANUAL INPUTS (PYROGRAM V2 SAFE)
-# ==========================================
-
-@Client.on_message(filters.private & ~filters.command(["start", "help", "panel", "forward", "settings", "broadcast", "sysinfo", "addadmin", "deladmin", "removeadmin"]), group=-2)
-async def catch_manual_inputs(client: Client, message: Message):
-    if not message.from_user: return
-    uid = message.from_user.id
-    if uid not in INPUT_STATE: return
-    if not await is_staff(uid):
-        INPUT_STATE.pop(uid, None)
-        return
-
-    state_data = INPUT_STATE.pop(uid)
-    action = state_data.get("action")
-
-    if action == "CREATE_GROUP":
-        gname = message.text.strip()
-        gid = await create_new_group(gname)
-        markup = InlineKeyboardMarkup([[btn("Configure Group Now", f"af_gview_{gid}", "bolt", "📁", ButtonStyle.SUCCESS)]])
-        await message.reply(f"<blockquote>{pe('check', '✅')} <b>Gʀᴏᴜᴘ Cʀᴇᴀᴛᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>\n\nName: <code>{gname}</code></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
-        return message.stop_propagation()
-
-    elif action == "ADD_GRP_CH":
-        list_type = state_data.get("type") # "main" or "target"
-        gid = state_data.get("gid")
-        db_list = f"{list_type}s"
-        cb_back = f"af_chmenu_{list_type}_{gid}"
-        
-        ch_id = None
-        
-        # 🔥 FIX FOR PYROGRAM V2 (Forward Origin Update)
-        if getattr(message, "forward_origin", None):
-            if getattr(message.forward_origin, "chat", None):
-                ch_id = message.forward_origin.chat.id
-            elif getattr(message.forward_origin, "sender_chat", None):
-                ch_id = message.forward_origin.sender_chat.id
-        elif getattr(message, "forward_from_chat", None):
-            ch_id = message.forward_from_chat.id
-        elif message.text and message.text.strip().lstrip("-").isdigit():
-            ch_id = int(message.text.strip())
-
-        markup = InlineKeyboardMarkup([[btn("Back", cb_back, "back", "⬅️")]])
-        if not ch_id:
-            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Invalid Input!</b> Send a forwarded post or valid Channel ID.</blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
-            return message.stop_propagation()
-
-        try:
-            chat = await client.get_chat(ch_id)
-            ch_title = chat.title or f"Channel {ch_id}"
-            bot_member = await client.get_chat_member(ch_id, "me")
-            if str(bot_member.status) not in ["ChatMemberStatus.ADMINISTRATOR", "ChatMemberStatus.OWNER", "administrator", "creator"]:
-                raise Exception("Bot is not an Administrator in this channel.")
-        except Exception as e:
-# ==========================================
 # 5️⃣ CATCH MANUAL INPUTS (BULLETPROOF FIX)
 # ==========================================
 
