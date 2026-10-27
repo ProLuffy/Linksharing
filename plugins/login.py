@@ -34,7 +34,7 @@ async def login_command(bot: Client, message: Message):
         if phone_msg.text == "/cancel":
             return await phone_msg.reply("❌ Cancelled")
 
-        temp_client = Client(":memory:", api_id=API_ID, api_hash=API_HASH)
+        temp_client = Client(":memory:", api_id=APP_ID, api_hash=API_HASH)
         await temp_client.connect()
 
         try:
