@@ -414,8 +414,9 @@ async def catch_manual_inputs(client: Client, message: Message):
         await message.reply(f"<blockquote>{pe('check', '✅')} <b>Nᴏᴅᴇ Iɴᴛᴇɢʀᴀᴛᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>\n\n• <b>Node:</b> {ch_title}\n• <b>Net-ID:</b> <code>{ch_id}</code>\n• <b>Class:</b> {list_type.capitalize()}{extra_msg}</blockquote>", reply_markup=success_markup, parse_mode=ParseMode.HTML)
         return message.stop_propagation()
 
+
 # ==========================================
-# 6️⃣ ENGINE 6: UNIVERSAL ROUTER (NORMAL + RESTRICTED BYPASS) 🚀
+# 6️⃣ ENGINE 6: UNIVERSAL ROUTER (WITH LIVE ERROR REPORTER TO BOT) 🚀
 # ==========================================
 @Client.on_message(filters.channel, group=5)
 async def auto_forward_channel_post(client: Client, message: Message):
@@ -427,18 +428,21 @@ async def auto_forward_channel_post(client: Client, message: Message):
         
     target_ids = set()
     for gid, gdata in groups.items():
-        if message.chat.id in gdata.get("mains", []):
+        # 🔥 FIX: Ensure all IDs are strict integers for perfect matching
+        mains = [int(x) for x in gdata.get("mains", []) if str(x).lstrip('-').isdigit()]
+        if message.chat.id in mains:
             for t_id in gdata.get("targets", []):
-                if t_id != message.chat.id: target_ids.add(t_id)
+                if int(t_id) != message.chat.id: target_ids.add(int(t_id))
                     
     if not target_ids: return
 
     use_forward_tag = cfg.get("forward_tag", False)
     success, failed = 0, 0
+    error_logs = [] # 🚨 Store errors to send to Admin
 
     for target_id in target_ids:
         try:
-            # 🟢 STEP 1: NORMAL ROUTE (FAST) - Works for Normal Channels
+            # 🟢 STEP 1: NORMAL ROUTE (FAST)
             if use_forward_tag:
                 await message.forward(chat_id=target_id)
             else:
@@ -446,34 +450,54 @@ async def auto_forward_channel_post(client: Client, message: Message):
             success += 1
             
         except Exception as e:
-            # 🔴 STEP 2: RESTRICTED CHANNEL BYPASS (FALLBACK) - Works for Restricted Channels
-            try:
-                if message.text:
-                    await client.send_message(chat_id=target_id, text=message.text.html, parse_mode=ParseMode.HTML)
-                else:
-                    file_path = await client.download_media(message)
-                    caption = message.caption.html if message.caption else ""
-                    
-                    if message.photo: await client.send_photo(chat_id=target_id, photo=file_path, caption=caption, parse_mode=ParseMode.HTML)
-                    elif message.video: await client.send_video(chat_id=target_id, video=file_path, caption=caption, parse_mode=ParseMode.HTML)
-                    elif message.document: await client.send_document(chat_id=target_id, document=file_path, caption=caption, parse_mode=ParseMode.HTML)
-                    elif message.audio: await client.send_audio(chat_id=target_id, audio=file_path, caption=caption, parse_mode=ParseMode.HTML)
-                    elif message.voice: await client.send_voice(chat_id=target_id, voice=file_path, caption=caption, parse_mode=ParseMode.HTML)
-                    elif message.sticker: await client.send_sticker(chat_id=target_id, sticker=file_path)
-                    
-                    if file_path and os.path.exists(file_path):
-                        os.remove(file_path)
-                success += 1
-            except Exception as bypass_err:
-                print(f"[Restricted Bypass Failed] {bypass_err}")
+            # 🔴 STEP 2: RESTRICTED CHANNEL BYPASS (FALLBACK)
+            if "RESTRICTED" in str(e).upper() or "PROTECTED" in str(e).upper():
+                try:
+                    if message.text:
+                        await client.send_message(chat_id=target_id, text=message.text.html, parse_mode=ParseMode.HTML)
+                    else:
+                        file_path = await client.download_media(message)
+                        caption = message.caption.html if message.caption else ""
+                        
+                        if message.photo: await client.send_photo(chat_id=target_id, photo=file_path, caption=caption, parse_mode=ParseMode.HTML)
+                        elif message.video: await client.send_video(chat_id=target_id, video=file_path, caption=caption, parse_mode=ParseMode.HTML)
+                        elif message.document: await client.send_document(chat_id=target_id, document=file_path, caption=caption, parse_mode=ParseMode.HTML)
+                        elif message.audio: await client.send_audio(chat_id=target_id, audio=file_path, caption=caption, parse_mode=ParseMode.HTML)
+                        elif message.voice: await client.send_voice(chat_id=target_id, voice=file_path, caption=caption, parse_mode=ParseMode.HTML)
+                        
+                        if file_path and os.path.exists(file_path):
+                            os.remove(file_path)
+                    success += 1
+                except Exception as bypass_err:
+                    failed += 1
+                    error_logs.append(f"Target {target_id} (Bypass Error): {bypass_err}")
+            else:
                 failed += 1
+                error_logs.append(f"Target {target_id} (Normal Error): {e}")
             
         await asyncio.sleep(0.5)
+
+    # 🚨 LIVE ERROR REPORTER TO OWNER INBOX 🚨
+    if failed > 0 and error_logs:
+        try:
+            # Send only top 3 errors to avoid huge spam
+            err_text = "\n".join([f"<code>{err}</code>" for err in error_logs[:3]])
+            await client.send_message(
+                OWNER_ID,
+                f"<blockquote>{pe('cross', '❌')} <b>Aᴜᴛᴏ-Fᴏʀᴡᴀʀᴅᴇʀ Eʀʀᴏʀ!</b>\n\n"
+                f"• <b>Source Channel:</b> {message.chat.title or message.chat.id}\n"
+                f"• <b>Failed Targets:</b> <code>{failed}</code>\n\n"
+                f"<b>Reason / API Error:</b>\n{err_text}</blockquote>",
+                parse_mode=ParseMode.HTML
+            )
+        except Exception:
+            pass
 
     if cfg.get("log_enabled", False) and LOG_CHANNEL and (success > 0 or failed > 0):
         try:
             await client.send_message(LOG_CHANNEL, f"<blockquote>{pe('bolt', '⚡')} <b>Nᴇᴛᴡᴏʀᴋ Sʏɴᴄ Rᴇᴘᴏʀᴛ</b>\n\n• <b>Source Node:</b> <code>{message.chat.id}</code>\n• <b>Packets Delivered:</b> <code>{success}</code>\n• <b>Packet Loss:</b> <code>{failed}</code></blockquote>", parse_mode=ParseMode.HTML)
         except: pass
+
 
 
 # ==========================================
