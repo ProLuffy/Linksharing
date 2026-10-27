@@ -6,16 +6,15 @@ import sys
 from datetime import datetime
 from pyrogram import Client, filters
 from pyrogram.enums import ParseMode
-from pyrogram.handlers import MessageHandler
+from pyrogram.handlers import MessageHandler, ChatMemberUpdatedHandler
 from config import API_HASH, APP_ID, LOGGER, TG_BOT_TOKEN, TG_BOT_WORKERS, PORT, OWNER_ID
 from plugins import web_server
 import pyrogram.utils
 from aiohttp import web
 
-# 🆕 Import for Userbot Auto-Start
 from database.database import get_all_sessions
 from plugins.login import USER_CLIENTS
-from plugins.autoforward import auto_forward_channel_post
+from plugins.autoforward import auto_forward_channel_post, userbot_joined_channel_alert
 
 pyrogram.utils.MIN_CHANNEL_ID = -1009147483647
 
@@ -35,14 +34,17 @@ class Bot(Client):
         )
         self.LOGGER = LOGGER
 
-    # 🆕 Function to auto-start all saved userbots on VPS restart
     async def start_saved_userbots(self):
         sessions = await get_all_sessions()
         for s in sessions:
             try:
                 uid = s['id']
                 ubot = Client(f"ubot_{uid}", session_string=s['session'], api_id=APP_ID, api_hash=API_HASH)
+                
+                # 🔥 Bind Both Engines (Forwarding + Alerts) 🔥
                 ubot.add_handler(MessageHandler(auto_forward_channel_post, filters.channel))
+                ubot.add_handler(ChatMemberUpdatedHandler(userbot_joined_channel_alert, filters.channel))
+                
                 await ubot.start()
                 USER_CLIENTS[uid] = ubot
                 self.LOGGER(__name__).info(f"✅ Userbot Auto-Started for User ID: {uid}")
@@ -54,7 +56,6 @@ class Bot(Client):
         usr_bot_me = await self.get_me()
         self.uptime = datetime.now()
 
-        # Notify owner of bot restart
         try:
             await self.send_message(
                 chat_id=OWNER_ID,
@@ -69,10 +70,8 @@ class Bot(Client):
         self.LOGGER(__name__).info(f"{name}")
         self.username = usr_bot_me.username
 
-        # 🆕 Start Userbots concurrently
         await self.start_saved_userbots()
 
-        # Web-response
         try:
             app = web.AppRunner(await web_server())
             await app.setup()
@@ -84,17 +83,11 @@ class Bot(Client):
 
     async def stop(self, *args):
         await super().stop()
-        
-        # Stop all userbots safely
         for uid, ubot in USER_CLIENTS.items():
-            try:
-                await ubot.stop()
-            except:
-                pass
-                
+            try: await ubot.stop()
+            except: pass
         self.LOGGER(__name__).info("Bot stopped.")
 
-# Global cancel flag for broadcast
 is_canceled = False
 cancel_lock = asyncio.Lock()
 
