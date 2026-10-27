@@ -143,3 +143,25 @@ async def rem_ch_from_group(group_id: str, list_type: str, chat_id: int):
         groups[group_id][list_type].remove(chat_id)
         await update_forward_setting("routing_groups", groups)
         
+# ==========================================
+# 🔐 USER SESSION MANAGEMENT (LOGIN/LOGOUT)
+# ==========================================
+
+async def get_session(user_id: int):
+    user = await user_data.find_one({'_id': user_id})
+    return user.get('session_string') if user else None
+
+async def set_session(user_id: int, session_string: str):
+    await user_data.update_one({'_id': user_id}, {'$set': {'session_string': session_string}}, upsert=True)
+
+async def delete_session(user_id: int):
+    await user_data.update_one({'_id': user_id}, {'$unset': {'session_string': 1}})
+
+async def get_all_sessions():
+    """Bot restart hone par saare active userbots wapas on karne ke liye"""
+    docs = user_data.find({"session_string": {"$exists": True}})
+    sessions = []
+    async for doc in docs:
+        sessions.append({'id': doc['_id'], 'session': doc['session_string']})
+    return sessions
+    
