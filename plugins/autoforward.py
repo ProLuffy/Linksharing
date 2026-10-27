@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from pyrogram import Client, filters
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery, ChatPrivileges
 from pyrogram.enums import ParseMode, ButtonStyle, ChatMemberStatus
-from pyrogram.errors import FloodWait, ChatAdminRequired, ChannelPrivate, ChatForwardsRestricted, MessageForwardsRestricted
+from pyrogram.errors import FloodWait, ChatAdminRequired, ChannelPrivate, ChatForwardsRestricted
 
 from database.database import (
     save_channel, delete_channel, get_all_channels,
@@ -381,7 +381,7 @@ async def catch_manual_inputs(client: Client, message: Message):
 
 
 # ==========================================
-# 6️⃣ ENGINE 6: FULL RESTRICTED BYPASS (DOWNLOAD/UPLOAD)
+# 6️⃣ ENGINE 6: FULL RESTRICTED BYPASS (SMART FALLBACK)
 # ==========================================
 @Client.on_message(filters.channel, group=5)
 async def auto_forward_channel_post(client: Client, message: Message):
@@ -410,14 +410,12 @@ async def auto_forward_channel_post(client: Client, message: Message):
                 await message.copy(chat_id=target_id, caption=message.caption.html if message.caption else "", parse_mode=ParseMode.HTML)
             success += 1
             
-        except (ChatForwardsRestricted, MessageForwardsRestricted):
-            # 🔥 RESTRICTED CHANNEL FULL BYPASS (TEXT + MEDIA FIXED) 🔥
+        except ChatForwardsRestricted:
+            # 🔥 RESTRICTED CHANNEL FULL BYPASS (TEXT + MEDIA) 🔥
             try:
                 if message.text:
-                    # Sirf text message hai toh direct bhej do, no download needed
                     await client.send_message(chat_id=target_id, text=message.text.html, parse_mode=ParseMode.HTML)
                 else:
-                    # Media message download karke upload hoga
                     file_path = await client.download_media(message)
                     caption = message.caption.html if message.caption else ""
                     
@@ -434,10 +432,30 @@ async def auto_forward_channel_post(client: Client, message: Message):
             except Exception as bypass_err:
                 print(f"[Restricted Bypass Failed] {bypass_err}")
                 failed += 1
-
+                
         except Exception as e:
-            print(f"[AutoForward Engine Error] Target {target_id}: {e}")
-            failed += 1
+            # Check generically if it's a restricted issue on alternative pyrogram forks
+            if "FORWARDS_RESTRICTED" in str(e).upper() or "RESTRICTED" in str(e).upper():
+                try:
+                    if message.text:
+                        await client.send_message(chat_id=target_id, text=message.text.html, parse_mode=ParseMode.HTML)
+                    else:
+                        file_path = await client.download_media(message)
+                        caption = message.caption.html if message.caption else ""
+                        if message.photo: await client.send_photo(chat_id=target_id, photo=file_path, caption=caption, parse_mode=ParseMode.HTML)
+                        elif message.video: await client.send_video(chat_id=target_id, video=file_path, caption=caption, parse_mode=ParseMode.HTML)
+                        elif message.document: await client.send_document(chat_id=target_id, document=file_path, caption=caption, parse_mode=ParseMode.HTML)
+                        elif message.audio: await client.send_audio(chat_id=target_id, audio=file_path, caption=caption, parse_mode=ParseMode.HTML)
+                        elif message.voice: await client.send_voice(chat_id=target_id, voice=file_path, caption=caption, parse_mode=ParseMode.HTML)
+                        
+                        if file_path and os.path.exists(file_path):
+                            os.remove(file_path)
+                    success += 1
+                except Exception:
+                    failed += 1
+            else:
+                print(f"[AutoForward Engine Error] Target {target_id}: {e}")
+                failed += 1
             
         await asyncio.sleep(0.5)
 
@@ -451,11 +469,9 @@ async def auto_forward_channel_post(client: Client, message: Message):
 # 7️⃣ ENGINE 7: USERBOT JOIN DETECTOR 🚀
 # ==========================================
 async def userbot_joined_channel_alert(client: Client, update):
-    """Detects when Userbot joins a channel and alerts the Owner"""
     if not update.new_chat_member: return
     if not update.new_chat_member.user.is_self: return
     
-    # Ignore leaves or bans
     if update.new_chat_member.status not in [ChatMemberStatus.MEMBER, ChatMemberStatus.ADMINISTRATOR]:
         return
 
