@@ -9,7 +9,7 @@ from pyrogram.errors import (
 )
 
 from database.database import get_session, set_session, delete_session, get_all_sessions
-from config import API_ID, API_HASH
+from config import APP_ID, API_HASH
 from plugins.start import is_staff
 from plugins.autoforward import auto_forward_channel_post  # Forwarding engine import kiya
 
