@@ -79,13 +79,13 @@ AF_HELP_TEXT = (
 def get_start_markup(is_admin_user: bool):
     buttons = []
     if is_admin_user:
-        buttons.append([btn("Auto-Forwarder Panel", "af_home", "bolt", "⚡", ButtonStyle.PRIMARY)])
+        buttons.append([btn("Panel", "af_home", "bolt", "⚡", ButtonStyle.PRIMARY)])
         buttons.append([
-            btn("Manage Admins", "af_admins", "shield", "👥", ButtonStyle.SUCCESS),
-            btn("Bot Stats", "af_stats", "stats", "📊")
+            btn("Admin panel", "af_admins", "shield", "👥", ButtonStyle.SUCCESS),
+            btn("Status", "af_stats", "stats", "📊")
         ])
     buttons.extend([
-        [btn("Help & Commands", "help_cb", "gear", "📖")],
+        [btn("Commands", "help_cb", "gear", "📖")],
         [btn("Close", "close_cb", "cross", "✖️", ButtonStyle.DANGER)]
     ])
     return InlineKeyboardMarkup(buttons)
