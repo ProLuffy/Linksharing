@@ -415,7 +415,7 @@ async def catch_manual_inputs(client: Client, message: Message):
         return message.stop_propagation()
 
 # ==========================================
-# 6️⃣ ENGINE 6: FULL RESTRICTED BYPASS (SMART FALLBACK)
+# 6️⃣ ENGINE 6: UNIVERSAL ROUTER (NORMAL + RESTRICTED BYPASS) 🚀
 # ==========================================
 @Client.on_message(filters.channel, group=5)
 async def auto_forward_channel_post(client: Client, message: Message):
@@ -438,14 +438,15 @@ async def auto_forward_channel_post(client: Client, message: Message):
 
     for target_id in target_ids:
         try:
+            # 🟢 STEP 1: NORMAL ROUTE (FAST) - Works for Normal Channels
             if use_forward_tag:
                 await message.forward(chat_id=target_id)
             else:
                 await message.copy(chat_id=target_id, caption=message.caption.html if message.caption else "", parse_mode=ParseMode.HTML)
             success += 1
             
-        except ChatForwardsRestricted:
-            # 🔥 RESTRICTED CHANNEL FULL BYPASS (TEXT + MEDIA) 🔥
+        except Exception as e:
+            # 🔴 STEP 2: RESTRICTED CHANNEL BYPASS (FALLBACK) - Works for Restricted Channels
             try:
                 if message.text:
                     await client.send_message(chat_id=target_id, text=message.text.html, parse_mode=ParseMode.HTML)
@@ -465,30 +466,6 @@ async def auto_forward_channel_post(client: Client, message: Message):
                 success += 1
             except Exception as bypass_err:
                 print(f"[Restricted Bypass Failed] {bypass_err}")
-                failed += 1
-                
-        except Exception as e:
-            # Check generically if it's a restricted issue on alternative pyrogram forks
-            if "FORWARDS_RESTRICTED" in str(e).upper() or "RESTRICTED" in str(e).upper():
-                try:
-                    if message.text:
-                        await client.send_message(chat_id=target_id, text=message.text.html, parse_mode=ParseMode.HTML)
-                    else:
-                        file_path = await client.download_media(message)
-                        caption = message.caption.html if message.caption else ""
-                        if message.photo: await client.send_photo(chat_id=target_id, photo=file_path, caption=caption, parse_mode=ParseMode.HTML)
-                        elif message.video: await client.send_video(chat_id=target_id, video=file_path, caption=caption, parse_mode=ParseMode.HTML)
-                        elif message.document: await client.send_document(chat_id=target_id, document=file_path, caption=caption, parse_mode=ParseMode.HTML)
-                        elif message.audio: await client.send_audio(chat_id=target_id, audio=file_path, caption=caption, parse_mode=ParseMode.HTML)
-                        elif message.voice: await client.send_voice(chat_id=target_id, voice=file_path, caption=caption, parse_mode=ParseMode.HTML)
-                        
-                        if file_path and os.path.exists(file_path):
-                            os.remove(file_path)
-                    success += 1
-                except Exception:
-                    failed += 1
-            else:
-                print(f"[AutoForward Engine Error] Target {target_id}: {e}")
                 failed += 1
             
         await asyncio.sleep(0.5)
