@@ -385,13 +385,14 @@ async def catch_manual_inputs(client: Client, message: Message):
         return message.stop_propagation()
 
     elif action == "ADD_GRP_CH":
-        list_type = state_data.get("type") 
+        list_type = state_data.get("type") # "main" or "target"
         gid = state_data.get("gid")
         db_list = f"{list_type}s"
         cb_back = f"af_chmenu_{list_type}_{gid}"
         
         ch_id = None
         
+        # ID Extraction
         try:
             if hasattr(message, "forward_from_chat") and message.forward_from_chat:
                 ch_id = message.forward_from_chat.id
@@ -418,16 +419,33 @@ async def catch_manual_inputs(client: Client, message: Message):
         markup = InlineKeyboardMarkup([[btn("Back", cb_back, "back", "⬅️")]])
         
         if not ch_id:
-            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Node Unidentified!</b>\nForward a post or paste the Network ID.</blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Node Unidentified!</b>\nForward a post or paste the Network ID. (For restricted channels, just paste the ID like <code>-100123456789</code>)</blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
             return message.stop_propagation()
 
-        try:
-            chat = await client.get_chat(ch_id)
-            ch_title = chat.title or f"Node {ch_id}"
-        except Exception as e:
-            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Access Denied to Node!</b>\n\n<b>Error:</b> <code>{e}</code>\n\n<i>Bot/Userbot requires preliminary access to sync!</i></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
-            return message.stop_propagation()
+        # 🔥 SMART ADMIN CHECK BYPASS FOR SOURCE CHANNELS 🔥
+        ch_title = f"Node {ch_id}"
+        
+        if list_type == "target":
+            # For target, bot MUST be admin to send messages
+            try:
+                chat = await client.get_chat(ch_id)
+                ch_title = chat.title or f"Node {ch_id}"
+                bot_member = await client.get_chat_member(ch_id, "me")
+                status = str(bot_member.status).lower()
+                if "admin" not in status and "owner" not in status and "creator" not in status:
+                    raise Exception(f"Bot is not Admin! Status: {status}")
+            except Exception as e:
+                await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Target Access Denied!</b>\n\n<b>Error:</b> <code>{e}</code>\n\n<i>Bot must be Admin in DESTINATION nodes to post messages!</i></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+                return message.stop_propagation()
+        else:
+            # For Source (Main), we blindly accept the ID because Userbot will scrape it (No Admin needed)
+            try:
+                chat = await client.get_chat(ch_id) # Try getting title if possible
+                ch_title = chat.title or f"Source {ch_id}"
+            except Exception:
+                ch_title = f"External Source {ch_id}" # Blindly save if private/restricted
 
+        # Save to DB
         await save_channel(ch_id, ch_title)
         await add_ch_to_group(gid, db_list, ch_id)
         
@@ -441,11 +459,10 @@ async def catch_manual_inputs(client: Client, message: Message):
              btn("Back to Hub", cb_back, "bolt", "🌐", ButtonStyle.PRIMARY)]
         ])
         await message.reply(
-            f"<blockquote>{pe('check', '✅')} <b>Nᴏᴅᴇ Iɴᴛᴇɢʀᴀᴛᴇᴅ!</b>\n\n• <b>Node:</b> {ch_title}\n• <b>Net-ID:</b> <code>{ch_id}</code>\n• <b>Class:</b> {list_type.capitalize()}</blockquote>",
+            f"<blockquote>{pe('check', '✅')} <b>Nᴏᴅᴇ Iɴᴛᴇɢʀᴀᴛᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>\n\n• <b>Node:</b> {ch_title}\n• <b>Net-ID:</b> <code>{ch_id}</code>\n• <b>Class:</b> {list_type.capitalize()}</blockquote>",
             reply_markup=success_markup, parse_mode=ParseMode.HTML
         )
         return message.stop_propagation()
-
 
 # ==========================================
 # 6️⃣ REAL-TIME NETWORK ROUTER (USERBOT COMPATIBLE)
