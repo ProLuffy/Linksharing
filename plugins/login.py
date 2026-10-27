@@ -2,7 +2,7 @@ import pyromod
 import asyncio
 from pyrogram import Client, filters
 from pyrogram.types import Message
-from pyrogram.handlers import MessageHandler
+from pyrogram.handlers import MessageHandler, ChatMemberUpdatedHandler
 from pyrogram.errors import (
     PhoneNumberInvalid, PhoneCodeInvalid, PhoneCodeExpired,
     SessionPasswordNeeded, PasswordHashInvalid
@@ -11,9 +11,9 @@ from pyrogram.errors import (
 from database.database import get_session, set_session, delete_session, get_all_sessions
 from config import APP_ID, API_HASH
 from plugins.start import is_staff
-from plugins.autoforward import auto_forward_channel_post  # Forwarding engine import kiya
+# Import Engine 6 (Messages) aur Engine 7 (Channel Joins)
+from plugins.autoforward import auto_forward_channel_post, userbot_joined_channel_alert
 
-# Yahan hum saare active userbots ko store karenge
 USER_CLIENTS = {}
 
 @Client.on_message(filters.command("login") & filters.private)
@@ -31,17 +31,15 @@ async def login_command(bot: Client, message: Message):
             "<blockquote>📱 **Send your phone number with country code**\nExample: <code>+917xxxxxxxxx</code></blockquote>",
             timeout=300
         )
-        if phone_msg.text == "/cancel":
-            return await phone_msg.reply("❌ Cancelled")
+        if phone_msg.text == "/cancel": return await phone_msg.reply("❌ Cancelled")
 
         temp_client = Client(":memory:", api_id=APP_ID, api_hash=API_HASH)
         await temp_client.connect()
 
-        try:
-            code = await temp_client.send_code(phone_msg.text)
+        try: code = await temp_client.send_code(phone_msg.text)
         except PhoneNumberInvalid:
             await temp_client.disconnect()
-            return await phone_msg.reply("❌ Invalid phone number. Try again.")
+            return await phone_msg.reply("❌ Invalid phone number.")
 
         otp_msg = await bot.ask(
             user_id,
@@ -52,50 +50,41 @@ async def login_command(bot: Client, message: Message):
             await temp_client.disconnect()
             return await otp_msg.reply("❌ Cancelled")
 
-        try:
-            await temp_client.sign_in(phone_msg.text, code.phone_code_hash, otp_msg.text.replace(" ", ""))
+        try: await temp_client.sign_in(phone_msg.text, code.phone_code_hash, otp_msg.text.replace(" ", ""))
         except PhoneCodeInvalid:
             await temp_client.disconnect()
-            return await otp_msg.reply("❌ Invalid OTP. Use /login again.")
+            return await otp_msg.reply("❌ Invalid OTP.")
         except PhoneCodeExpired:
             await temp_client.disconnect()
             return await otp_msg.reply("❌ OTP expired.")
         except SessionPasswordNeeded:
-            pass_msg = await bot.ask(
-                user_id,
-                "<blockquote>🔐 **Two-Step Verification Enabled!**\nPlease enter your 2FA password:</blockquote>",
-                timeout=300
-            )
+            pass_msg = await bot.ask(user_id, "<blockquote>🔐 **Two-Step Verification Enabled!**\nPlease enter your 2FA password:</blockquote>", timeout=300)
             if pass_msg.text == "/cancel":
                 await temp_client.disconnect()
                 return await pass_msg.reply("❌ Cancelled")
-            try:
-                await temp_client.check_password(pass_msg.text)
+            try: await temp_client.check_password(pass_msg.text)
             except PasswordHashInvalid:
                 await temp_client.disconnect()
                 return await pass_msg.reply("❌ Wrong password.")
 
-        # Extract session and disconnect temp client
         session_string = await temp_client.export_session_string()
         await temp_client.disconnect()
-
-        # Save to Database
         await set_session(user_id, session_string)
         
-        # 🔥 DYNAMIC USERBOT START & BIND TO AUTO-FORWARDER 🔥
+        # Start Userbot
         ubot = Client(f"ubot_{user_id}", session_string=session_string, api_id=API_ID, api_hash=API_HASH)
         
-        # Link Auto-Forward logic directly to Userbot
+        # 🔥 Bind Forwarding & Join Detectors 🔥
         ubot.add_handler(MessageHandler(auto_forward_channel_post, filters.channel))
+        ubot.add_handler(ChatMemberUpdatedHandler(userbot_joined_channel_alert, filters.channel))
         
         await ubot.start()
         USER_CLIENTS[user_id] = ubot
 
-        await message.reply("<blockquote>✅ **Lᴏɢɪɴ Sᴜᴄᴄᴇssғᴜʟ!**\nYour account is now connected and the Auto-Forwarder Engine (Restricted Bypass) is active on your ID.</blockquote>", parse_mode="HTML")
+        await message.reply("<blockquote>✅ **Lᴏɢɪɴ Sᴜᴄᴄᴇssғᴜʟ!**\nYour account is now connected and the Auto-Forwarder Engine is active!</blockquote>", parse_mode="HTML")
 
     except Exception as e:
         await message.reply(f"❌ Error during login: <code>{e}</code>")
-
 
 @Client.on_message(filters.command("logout") & filters.private)
 async def logout_command(bot: Client, message: Message):
@@ -103,12 +92,10 @@ async def logout_command(bot: Client, message: Message):
     if not await is_staff(uid): return
 
     if uid in USER_CLIENTS:
-        try:
-            await USER_CLIENTS[uid].stop()
-        except Exception:
-            pass
+        try: await USER_CLIENTS[uid].stop()
+        except Exception: pass
         del USER_CLIENTS[uid]
 
     await delete_session(uid)
     await message.reply("<blockquote>✅ **Lᴏɢɢᴇᴅ Oᴜᴛ!**\nYour Userbot session has been deleted and stopped.</blockquote>", parse_mode="HTML")
-  
+    
