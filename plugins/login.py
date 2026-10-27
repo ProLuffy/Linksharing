@@ -72,7 +72,7 @@ async def login_command(bot: Client, message: Message):
         await set_session(user_id, session_string)
         
         # Start Userbot
-        ubot = Client(f"ubot_{user_id}", session_string=session_string, api_id=API_ID, api_hash=API_HASH)
+        ubot = Client(f"ubot_{user_id}", session_string=session_string, api_id=APP_ID, api_hash=API_HASH)
         
         # 🔥 Bind Forwarding & Join Detectors 🔥
         ubot.add_handler(MessageHandler(auto_forward_channel_post, filters.channel))
