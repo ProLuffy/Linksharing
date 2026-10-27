@@ -1,3 +1,5 @@
+# +++ Modified By obito [telegram username: @i_killed_my_clan]
+
 import math
 import asyncio
 from datetime import datetime, timedelta
@@ -13,12 +15,12 @@ from database.database import (
     add_admin, remove_admin, list_admins
 )
 from config import OWNER_ID, LOG_CHANNEL
-from plugins.start import EMOJI, pe, btn, is_staff
+from plugins.start import pe, btn, is_staff
 
 INPUT_STATE = {}
 
 # ==========================================
-# 1️⃣ GLOBAL AUTO-FORWARDER DASHBOARD
+# 1️⃣ GLOBAL SYNC HUB DASHBOARD
 # ==========================================
 
 async def build_af_dashboard():
@@ -29,31 +31,31 @@ async def build_af_dashboard():
     log_on = cfg.get("log_enabled", False)
     groups = cfg.get("routing_groups", {})
 
-    status_str = "🟢 ACTIVE" if is_on else "🔴 PAUSED"
-    tag_str = "🟢 ON (Forward Tag)" if fwd_tag else "🔴 OFF (Clean Copy)"
-    log_str = "🟢 ON" if log_on else "🔴 OFF"
+    status_str = "🟢 ONLINE" if is_on else "🔴 OFFLINE"
+    tag_str = "🟢 WITH TAG" if fwd_tag else "🔴 STEALTH (No Tag)"
+    log_str = "🟢 ENABLED" if log_on else "🔴 DISABLED"
 
     text = (
-        f"<blockquote>{pe('bolt', '⚡')} <b>Aᴜᴛᴏ-Fᴏʀᴡᴀʀᴅᴇʀ Cᴏɴᴛʀᴏʟ (Gʀᴏᴜᴘs)</b>\n\n"
-        f"• <b>System Status:</b> {status_str}\n"
-        f"• <b>Forward Tag:</b> {tag_str}\n"
-        f"• <b>Log Channel:</b> {log_str}\n\n"
-        f"• <b>📁 Active Routing Groups:</b> <code>{len(groups)}</code>\n\n"
-        f"<i>💡 Create groups to route specific Main Channels to specific Target Channels independently!</i></blockquote>"
+        f"<blockquote>{pe('bolt', '⚙️')} <b>Aᴅᴠᴀɴᴄᴇᴅ Nᴇᴛᴡᴏʀᴋ Rᴏᴜᴛᴇʀ V2</b>\n\n"
+        f"• <b>Engine Status:</b> {status_str}\n"
+        f"• <b>Delivery Mode:</b> {tag_str}\n"
+        f"• <b>Activity Logs:</b> {log_str}\n\n"
+        f"• <b>🌐 Active Sync Hubs:</b> <code>{len(groups)} Clusters</code>\n\n"
+        f"<i>💡 Use Sync Hubs to establish independent relay routes between Source and Destination nodes!</i></blockquote>"
     )
 
-    power_btn = btn("System: ON", "af_toggle_power", "check", "🟢", ButtonStyle.SUCCESS) if is_on else btn("System: OFF", "af_toggle_power", "cross", "🔴", ButtonStyle.DANGER)
-    tag_btn = btn("Tag: ON", "af_toggle_tag", "check", "🏷️", ButtonStyle.SUCCESS) if fwd_tag else btn("Tag: OFF", "af_toggle_tag", "cross", "🏷️", ButtonStyle.PRIMARY)
-    log_btn = btn("Log: ON", "af_toggle_log", "check", "📋", ButtonStyle.SUCCESS) if log_on else btn("Log: OFF", "af_toggle_log", "cross", "📋", ButtonStyle.DANGER)
+    power_btn = btn("Router: ON", "af_toggle_power", "check", "🟢", ButtonStyle.SUCCESS) if is_on else btn("Router: OFF", "af_toggle_power", "cross", "🔴", ButtonStyle.DANGER)
+    tag_btn = btn("Tag Mode: ON", "af_toggle_tag", "check", "🏷️", ButtonStyle.SUCCESS) if fwd_tag else btn("Tag Mode: OFF", "af_toggle_tag", "cross", "🏷️", ButtonStyle.PRIMARY)
+    log_btn = btn("Telemetry: ON", "af_toggle_log", "check", "📋", ButtonStyle.SUCCESS) if log_on else btn("Telemetry: OFF", "af_toggle_log", "cross", "📋", ButtonStyle.DANGER)
 
     markup = InlineKeyboardMarkup([
         [power_btn, tag_btn, log_btn],
-        [btn(f"📁 Manage Connection Groups ({len(groups)})", "af_group_list_0", "bolt", "📁", ButtonStyle.PRIMARY)],
-        [btn("Back to Start Menu", "start_cb", "back", "⬅️")]
+        [btn(f"🌐 Configure Sync Hubs ({len(groups)})", "af_group_list_0", "bolt", "🌐", ButtonStyle.PRIMARY)],
+        [btn("⬅️ Back to Main Menu", "start_cb", "back", "⬅️")]
     ])
     return text, markup
 
-@Client.on_message(filters.command(["forward", "panel", "settings"]) & filters.private)
+@Client.on_message(filters.command(["forward", "panel", "settings", "router"]) & filters.private)
 async def open_af_panel_cmd(client: Client, message: Message):
     if not await is_staff(message.from_user.id): return
     INPUT_STATE.pop(message.from_user.id, None)
@@ -89,7 +91,7 @@ async def toggle_af_switches(client: Client, query: CallbackQuery):
 
 
 # ==========================================
-# 2️⃣ ROUTING GROUPS LIST & CREATION
+# 2️⃣ SYNC HUBS LIST & CREATION
 # ==========================================
 
 @Client.on_callback_query(filters.regex("^af_group_list_"))
@@ -107,20 +109,20 @@ async def list_routing_groups(client: Client, query: CallbackQuery):
 
     buttons = []
     for gid, gdata in chunk:
-        gname = gdata.get("name", "Unnamed Group")
-        buttons.append([btn(f"📁 {gname} (M:{len(gdata['mains'])} | T:{len(gdata['targets'])})", f"af_gview_{gid}", "bolt", "📁")])
+        gname = gdata.get("name", "Unnamed Hub")
+        buttons.append([btn(f"🌐 {gname} (Src:{len(gdata['mains'])} | Dst:{len(gdata['targets'])})", f"af_gview_{gid}", "bolt", "🌐")])
 
     nav = []
     if page > 0: nav.append(btn("Prev", f"af_group_list_{page-1}", "back", "⬅️"))
     if page < total_pages - 1: nav.append(btn("Next", f"af_group_list_{page+1}", "bolt", "➡️"))
     if nav: buttons.append(nav)
 
-    buttons.append([btn("➕ Create New Group", "af_create_group", "check", "➕", ButtonStyle.SUCCESS)])
-    buttons.append([btn("Back to Panel", "af_home", "back", "⬅️")])
+    buttons.append([btn("➕ Deploy New Hub", "af_create_group", "check", "➕", ButtonStyle.SUCCESS)])
+    buttons.append([btn("⬅️ Return to Control Panel", "af_home", "back", "⬅️")])
 
     text = (
-        f"<blockquote>{pe('bolt', '📁')} <b>Rᴏᴜᴛɪɴɢ Gʀᴏᴜᴘs Mᴀɴᴀɢᴇʀ</b>\n\n"
-        f"Select a group below to configure its Main and Target channels, or create a new routing group.</blockquote>"
+        f"<blockquote>{pe('bolt', '🌐')} <b>Nᴇᴛᴡᴏʀᴋ Hᴜʙs Oᴠᴇʀᴠɪᴇᴡ</b>\n\n"
+        f"Select a hub cluster below to assign Source and Destination nodes, or deploy a new relay network.</blockquote>"
     )
     try:
         await query.message.edit_caption(text, reply_markup=InlineKeyboardMarkup(buttons), parse_mode=ParseMode.HTML)
@@ -131,8 +133,8 @@ async def list_routing_groups(client: Client, query: CallbackQuery):
 async def create_group_prompt(client: Client, query: CallbackQuery):
     if not await is_staff(query.from_user.id): return
     INPUT_STATE[query.from_user.id] = {"action": "CREATE_GROUP"}
-    text = f"<blockquote>{pe('check', '➕')} <b>Cʀᴇᴀᴛᴇ Gʀᴏᴜᴘ</b>\n\nSend a name for your new Routing Group (e.g., <code>Anime Channels</code>):</blockquote>"
-    markup = InlineKeyboardMarkup([[btn("Cancel", "af_group_list_0", "back", "⬅️", ButtonStyle.DANGER)]])
+    text = f"<blockquote>{pe('check', '➕')} <b>Dᴇᴘʟᴏʏ Nᴇᴡ Hᴜʙ</b>\n\nSend a unique identifier name for your new Sync Hub (e.g., <code>Sector A Cluster</code>):</blockquote>"
+    markup = InlineKeyboardMarkup([[btn("Cancel Deployment", "af_group_list_0", "back", "⬅️", ButtonStyle.DANGER)]])
     try:
         await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
     except Exception:
@@ -140,37 +142,37 @@ async def create_group_prompt(client: Client, query: CallbackQuery):
 
 
 # ==========================================
-# 3️⃣ INSIDE A SPECIFIC GROUP (DASHBOARD)
+# 3️⃣ HUB DASHBOARD
 # ==========================================
 
 @Client.on_callback_query(filters.regex("^af_gview_"))
 async def view_specific_group(client: Client, query: CallbackQuery):
     if not await is_staff(query.from_user.id): return
     INPUT_STATE.pop(query.from_user.id, None)
-    gid = query.data.replace("af_gview_", "") # FIXED parsing
+    gid = query.data.replace("af_gview_", "")
     
     cfg = await get_forward_settings()
     groups = cfg.get("routing_groups", {})
     if gid not in groups:
-        return await query.answer("❌ Group not found!", show_alert=True)
+        return await query.answer("❌ Hub cluster missing!", show_alert=True)
     
     gdata = groups[gid]
-    gname = gdata.get("name", "Unknown")
+    gname = gdata.get("name", "Unknown Hub")
     mains = gdata.get("mains", [])
     targets = gdata.get("targets", [])
 
     text = (
-        f"<blockquote>{pe('bolt', '📁')} <b>Gʀᴏᴜᴘ: {gname}</b>\n\n"
-        f"• <b>🎯 Main Channels:</b> <code>{len(mains)}</code>\n"
-        f"• <b>📡 Target Channels:</b> <code>{len(targets)}</code>\n\n"
-        f"<i>💡 Posts from this group's Mains will ONLY go to this group's Targets.</i></blockquote>"
+        f"<blockquote>{pe('bolt', '🌐')} <b>Hᴜʙ Cʟᴜsᴛᴇʀ: {gname}</b>\n\n"
+        f"• <b>📡 Source Nodes:</b> <code>{len(mains)}</code>\n"
+        f"• <b>🛰️ Destination Nodes:</b> <code>{len(targets)}</code>\n\n"
+        f"<i>💡 Traffic from Source nodes will ONLY be routed to Destination nodes within this cluster.</i></blockquote>"
     )
 
     markup = InlineKeyboardMarkup([
-        [btn(f"🎯 Set Main Channels ({len(mains)})", f"af_chmenu_main_{gid}", "check", "🎯", ButtonStyle.PRIMARY)],
-        [btn(f"📡 Set Target Channels ({len(targets)})", f"af_chmenu_target_{gid}", "megaphone", "📡", ButtonStyle.SUCCESS)],
-        [btn("🗑️ Delete Group", f"af_gdel_{gid}", "trash", "🗑️", ButtonStyle.DANGER)],
-        [btn("⬅️ Back to Groups", "af_group_list_0", "back", "⬅️")]
+        [btn(f"📡 Assign Source Nodes ({len(mains)})", f"af_chmenu_main_{gid}", "check", "📡", ButtonStyle.PRIMARY)],
+        [btn(f"🛰️ Assign Destination Nodes ({len(targets)})", f"af_chmenu_target_{gid}", "megaphone", "🛰️", ButtonStyle.SUCCESS)],
+        [btn("⚠️ Dismantle Hub", f"af_gdel_{gid}", "trash", "🗑️", ButtonStyle.DANGER)],
+        [btn("⬅️ Back to Network Overview", "af_group_list_0", "back", "⬅️")]
     ])
     try:
         await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
@@ -180,15 +182,15 @@ async def view_specific_group(client: Client, query: CallbackQuery):
 @Client.on_callback_query(filters.regex("^af_gdel_"))
 async def delete_group_cb(client: Client, query: CallbackQuery):
     if not await is_staff(query.from_user.id): return
-    gid = query.data.replace("af_gdel_", "") # FIXED parsing
+    gid = query.data.replace("af_gdel_", "")
     await delete_routing_group(gid)
-    await query.answer("🗑️ Group Deleted!", show_alert=True)
+    await query.answer("🗑️ Hub Dismantled successfully!", show_alert=True)
     query.data = "af_group_list_0"
     await list_routing_groups(client, query)
 
 
 # ==========================================
-# 4️⃣ GROUP CHANNEL MANAGERS (MAIN & TARGET)
+# 4️⃣ NODE MANAGERS (MAIN & TARGET)
 # ==========================================
 
 @Client.on_callback_query(filters.regex("^af_chmenu_"))
@@ -198,30 +200,30 @@ async def group_channel_menu(client: Client, query: CallbackQuery):
     
     parts = query.data.split("_")
     list_type = parts[2] 
-    gid = f"{parts[3]}_{parts[4]}" # 🔥 BUG FIXED HERE (Re-joining grp_timestamp)
+    gid = f"{parts[3]}_{parts[4]}"
     
     cfg = await get_forward_settings()
     gdata = cfg.get("routing_groups", {}).get(gid, {})
     ch_list = gdata.get(f"{list_type}s", [])
     
-    menu_title = f"{'Mᴀɪɴ (Sᴏᴜʀᴄᴇ)' if list_type == 'main' else 'Tᴀʀɢᴇᴛ (Dᴇsᴛɪɴᴀᴛɪᴏɴ)'} Cʜᴀɴɴᴇʟs"
-    icon = "🎯" if list_type == 'main' else "📡"
+    menu_title = f"{'Sᴏᴜʀᴄᴇ (Iɴᴘᴜᴛ)' if list_type == 'main' else 'Dᴇsᴛɪɴᴀᴛɪᴏɴ (Oᴜᴛᴘᴜᴛ)'} Nᴏᴅᴇs"
+    icon = "📡" if list_type == 'main' else "🛰️"
 
     text = (
         f"<blockquote>{pe('bolt', icon)} <b>{menu_title} ➔ {gdata.get('name', '')}</b>\n\n"
-        f"• <b>Total Connected:</b> <code>{len(ch_list)}</code>\n\n"
-        f"• <b>➕ Add:</b> Link a channel to this group.\n"
-        f"• <b>➖ Remove:</b> Unlink a channel from this group.\n"
-        f"• <b>👁️ View:</b> Generate 5-Min Invite Links!</blockquote>"
+        f"• <b>Active Connections:</b> <code>{len(ch_list)}</code>\n\n"
+        f"• <b>➕ Link Node:</b> Attach a channel to this cluster.\n"
+        f"• <b>➖ Sever Node:</b> Detach a channel.\n"
+        f"• <b>👁️ Diagnostics:</b> View nodes & generate quick-links!</blockquote>"
     )
 
     markup = InlineKeyboardMarkup([
         [
-            btn("Add", f"af_chadd_{list_type}_{gid}", "check", "➕", ButtonStyle.SUCCESS),
-            btn("Remove", f"af_chrem_{list_type}_{gid}_0", "trash", "➖", ButtonStyle.DANGER)
+            btn("Link Node", f"af_chadd_{list_type}_{gid}", "check", "➕", ButtonStyle.SUCCESS),
+            btn("Sever Node", f"af_chrem_{list_type}_{gid}_0", "trash", "➖", ButtonStyle.DANGER)
         ],
-        [btn(f"View Channels ({len(ch_list)})", f"af_chview_{list_type}_{gid}_0", "bolt", "👁️", ButtonStyle.PRIMARY)],
-        [btn("⬅️ Back to Group", f"af_gview_{gid}", "back", "⬅️")]
+        [btn(f"Node Diagnostics ({len(ch_list)})", f"af_chview_{list_type}_{gid}_0", "bolt", "👁️", ButtonStyle.PRIMARY)],
+        [btn("⬅️ Back to Hub", f"af_gview_{gid}", "back", "⬅️")]
     ])
     try:
         await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
@@ -234,17 +236,17 @@ async def add_group_ch_prompt(client: Client, query: CallbackQuery):
     
     parts = query.data.split("_")
     list_type = parts[2]
-    gid = f"{parts[3]}_{parts[4]}" # 🔥 BUG FIXED HERE
+    gid = f"{parts[3]}_{parts[4]}"
     
     INPUT_STATE[query.from_user.id] = {"action": "ADD_GRP_CH", "type": list_type, "gid": gid}
     
-    ctype = "Main Source" if list_type == "main" else "Target"
+    ctype = "Source Node" if list_type == "main" else "Destination Node"
     text = (
-        f"<blockquote>{pe('check', '➕')} <b>Aᴅᴅ {ctype} ᴛᴏ Gʀᴏᴜᴘ</b>\n\n"
-        f"1. Make sure the bot is <b>Admin</b> in the channel.\n"
-        f"2. <b>Forward any message</b> from that channel here, OR send its <b>Channel ID</b> (e.g. <code>-100123456789</code>):</blockquote>"
+        f"<blockquote>{pe('check', '➕')} <b>Iɴᴛᴇɢʀᴀᴛᴇ {ctype}</b>\n\n"
+        f"1. Make sure the Userbot/Bot is present in the channel.\n"
+        f"2. <b>Forward a message</b> from it, OR send its <b>Network ID</b> (e.g. <code>-100123456789</code>):</blockquote>"
     )
-    markup = InlineKeyboardMarkup([[btn("Cancel", f"af_chmenu_{list_type}_{gid}", "back", "⬅️", ButtonStyle.DANGER)]])
+    markup = InlineKeyboardMarkup([[btn("Cancel Operation", f"af_chmenu_{list_type}_{gid}", "back", "⬅️", ButtonStyle.DANGER)]])
     try:
         await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
     except Exception:
@@ -259,8 +261,8 @@ async def show_group_ch_lists(client: Client, query: CallbackQuery):
     parts = query.data.split("_")
     action = "rem" if "rem" in parts[1] else "view"
     list_type = parts[2]
-    gid = f"{parts[3]}_{parts[4]}" # 🔥 BUG FIXED HERE
-    page = int(parts[5]) # FIXED PARSING
+    gid = f"{parts[3]}_{parts[4]}"
+    page = int(parts[5]) 
     
     cfg = await get_forward_settings()
     db_channels = await get_all_channels()
@@ -270,7 +272,7 @@ async def show_group_ch_lists(client: Client, query: CallbackQuery):
     ch_ids = gdata.get(f"{list_type}s", [])
     
     if not ch_ids:
-        return await query.answer(f"❌ No {list_type.capitalize()} Channels in this group!", show_alert=True)
+        return await query.answer(f"❌ No nodes active in this sector!", show_alert=True)
 
     total_pages = math.ceil(len(ch_ids) / 8)
     if page >= total_pages: page = max(0, total_pages - 1)
@@ -280,9 +282,9 @@ async def show_group_ch_lists(client: Client, query: CallbackQuery):
     for cid in chunk:
         title = ch_map.get(cid, str(cid))[:22]
         if action == "rem":
-            buttons.append([btn(title, f"af_gdelch_{list_type}_{gid}_{cid}_{page}", "trash", "🗑️", ButtonStyle.DANGER)])
+            buttons.append([btn(title, f"af_gdelch_{list_type}_{gid}_{cid}_{page}", "trash", "✂️", ButtonStyle.DANGER)])
         elif action == "view":
-            buttons.append([btn(title, f"af_glink_{list_type}_{gid}_{cid}_{page}", "bolt", "📣", ButtonStyle.PRIMARY)])
+            buttons.append([btn(title, f"af_glink_{list_type}_{gid}_{cid}_{page}", "bolt", "📡", ButtonStyle.PRIMARY)])
 
     nav = []
     if page > 0: nav.append(btn("Prev", f"af_ch{action}_{list_type}_{gid}_{page-1}", "back", "⬅️"))
@@ -291,12 +293,12 @@ async def show_group_ch_lists(client: Client, query: CallbackQuery):
 
     buttons.append([btn("Back", f"af_chmenu_{list_type}_{gid}", "back", "⬅️")])
 
-    action_text = "Rᴇᴍᴏᴠᴇ" if action == "rem" else "Vɪᴇᴡ & Lɪɴᴋ"
+    action_text = "Sᴇᴠᴇʀ Nᴏᴅᴇ" if action == "rem" else "Nᴏᴅᴇ Dɪᴀɢɴᴏsᴛɪᴄs"
     icon = "➖" if action == "rem" else "👁️"
     
     text = (
-        f"<blockquote>{pe('bolt', icon)} <b>{action_text} {list_type.capitalize()} ➔ {gdata.get('name', '')}</b>\n\n"
-        f"Tap on any channel below to {'remove it from this group' if action == 'rem' else 'generate an Invite Link'}:</blockquote>"
+        f"<blockquote>{pe('bolt', icon)} <b>{action_text} ➔ {gdata.get('name', '')}</b>\n\n"
+        f"Tap on any node below to {'disconnect it from the matrix' if action == 'rem' else 'generate a Secure Link'}:</blockquote>"
     )
     try:
         await query.message.edit_caption(text, reply_markup=InlineKeyboardMarkup(buttons), parse_mode=ParseMode.HTML)
@@ -309,12 +311,12 @@ async def execute_group_ch_remove(client: Client, query: CallbackQuery):
     
     parts = query.data.split("_")
     list_type = parts[2]
-    gid = f"{parts[3]}_{parts[4]}" # 🔥 BUG FIXED HERE
+    gid = f"{parts[3]}_{parts[4]}"
     cid = int(parts[5])
     page = int(parts[6])
     
     await rem_ch_from_group(gid, f"{list_type}s", cid)
-    await query.answer("🗑️ Channel Unlinked from Group!", show_alert=True)
+    await query.answer("✂️ Connection Severed!", show_alert=True)
     
     query.data = f"af_chrem_{list_type}_{gid}_{page}"
     await show_group_ch_lists(client, query)
@@ -325,33 +327,33 @@ async def generate_group_5min_link(client: Client, query: CallbackQuery):
     
     parts = query.data.split("_")
     list_type = parts[2]
-    gid = f"{parts[3]}_{parts[4]}" # 🔥 BUG FIXED HERE
+    gid = f"{parts[3]}_{parts[4]}"
     ch_id = int(parts[5])
     page = int(parts[6])
 
-    await query.answer("🔗 Generating 5-Min (1 User) Invite Link...", show_alert=False)
+    await query.answer("🔗 Bypassing security protocol... Generating Temp Link", show_alert=False)
     try:
         chat = await client.get_chat(ch_id)
         ch_title = chat.title
         await save_channel(ch_id, ch_title)
         
         expire_time = datetime.now() + timedelta(minutes=5)
-        invite = await client.create_chat_invite_link(chat_id=ch_id, name="5Min-1User-View", expire_date=expire_time, member_limit=1)
+        invite = await client.create_chat_invite_link(chat_id=ch_id, name="Temp-Auth-Link", expire_date=expire_time, member_limit=1)
         link_url = invite.invite_link
     except Exception as e:
-        return await query.answer(f"❌ Failed! Check Bot Admin rights.\n({e})", show_alert=True)
+        return await query.answer(f"❌ Verification Failed. Engine restricted.\n({e})", show_alert=True)
 
     text = (
-        f"<blockquote>{pe('check', '🔗')} <b>Iɴᴠɪᴛᴇ Lɪɴᴋ Gᴇɴᴇʀᴀᴛᴇᴅ!</b>\n\n"
-        f"• <b>📣 Channel:</b> {ch_title}\n"
+        f"<blockquote>{pe('check', '🔗')} <b>Tᴇᴍᴘ Aᴜᴛʜ Lɪɴᴋ Gᴇɴᴇʀᴀᴛᴇᴅ!</b>\n\n"
+        f"• <b>📡 Node:</b> {ch_title}\n"
         f"• <b>🆔 ID:</b> <code>{ch_id}</code>\n"
-        f"• <b>⏱️ Expires In:</b> <code>5 Minutes</code>\n"
-        f"• <b>👤 Member Limit:</b> <code>1 Person</code>\n\n"
-        f"<b>🔗 Link:</b> {link_url}</blockquote>"
+        f"• <b>⏱️ Validity:</b> <code>5 Minutes</code>\n"
+        f"• <b>👤 Limit:</b> <code>1 Entry</code>\n\n"
+        f"<b>🔗 Access URL:</b> {link_url}</blockquote>"
     )
     markup = InlineKeyboardMarkup([
-        [InlineKeyboardButton("🚀 Join / Open Channel", url=link_url, style=ButtonStyle.SUCCESS)],
-        [btn("Back to List", f"af_chview_{list_type}_{gid}_{page}", "back", "⬅️")]
+        [InlineKeyboardButton("🚀 Authenticate & Join", url=link_url, style=ButtonStyle.SUCCESS)],
+        [btn("Back to Registry", f"af_chview_{list_type}_{gid}_{page}", "back", "⬅️")]
     ])
     try:
         await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
@@ -360,7 +362,7 @@ async def generate_group_5min_link(client: Client, query: CallbackQuery):
 
 
 # ==========================================
-# 5️⃣ CATCH MANUAL INPUTS (WITH DB SAFETY CHECK)
+# 5️⃣ MANUAL INPUT CATCHER (V2 SAFE & DB SECURE)
 # ==========================================
 
 @Client.on_message(filters.private & ~filters.command(["start", "help", "panel", "forward", "settings", "broadcast", "sysinfo", "addadmin", "deladmin", "removeadmin"]), group=-2)
@@ -376,21 +378,20 @@ async def catch_manual_inputs(client: Client, message: Message):
     action = state_data.get("action")
 
     if action == "CREATE_GROUP":
-        gname = message.text.strip() if message.text else "New Group"
+        gname = message.text.strip() if message.text else "New Cluster"
         gid = await create_new_group(gname)
-        markup = InlineKeyboardMarkup([[btn("Configure Group Now", f"af_gview_{gid}", "bolt", "📁", ButtonStyle.SUCCESS)]])
-        await message.reply(f"<blockquote>{pe('check', '✅')} <b>Gʀᴏᴜᴘ Cʀᴇᴀᴛᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>\n\nName: <code>{gname}</code></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+        markup = InlineKeyboardMarkup([[btn("Initialize Cluster Now", f"af_gview_{gid}", "bolt", "🌐", ButtonStyle.SUCCESS)]])
+        await message.reply(f"<blockquote>{pe('check', '✅')} <b>Hᴜʙ Dᴇᴘʟᴏʏᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>\n\nCluster Name: <code>{gname}</code></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
         return message.stop_propagation()
 
     elif action == "ADD_GRP_CH":
-        list_type = state_data.get("type") # "main" or "target"
+        list_type = state_data.get("type") 
         gid = state_data.get("gid")
         db_list = f"{list_type}s"
         cb_back = f"af_chmenu_{list_type}_{gid}"
         
         ch_id = None
         
-        # Extractor for all Pyrogram versions
         try:
             if hasattr(message, "forward_from_chat") and message.forward_from_chat:
                 ch_id = message.forward_from_chat.id
@@ -417,59 +418,47 @@ async def catch_manual_inputs(client: Client, message: Message):
         markup = InlineKeyboardMarkup([[btn("Back", cb_back, "back", "⬅️")]])
         
         if not ch_id:
-            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>ID Not Found!</b>\nPlease forward a valid post from your channel, or just copy-paste the Channel ID (e.g. <code>-100123456789</code>) directly.</blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Node Unidentified!</b>\nForward a post or paste the Network ID.</blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
             return message.stop_propagation()
 
         try:
             chat = await client.get_chat(ch_id)
-            ch_title = chat.title or f"Channel {ch_id}"
-            
-            bot_member = await client.get_chat_member(ch_id, "me")
-            status = str(bot_member.status).lower()
-            if "admin" not in status and "owner" not in status and "creator" not in status:
-                raise Exception(f"Bot is not an Admin! Current status: {status}")
-                
+            ch_title = chat.title or f"Node {ch_id}"
         except Exception as e:
-            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Channel Access Failed!</b>\n\n<b>Error:</b> <code>{e}</code>\n\n<i>Make sure you added the bot to the channel and gave it Admin rights BEFORE sending the ID/Forward!</i></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Access Denied to Node!</b>\n\n<b>Error:</b> <code>{e}</code>\n\n<i>Bot/Userbot requires preliminary access to sync!</i></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
             return message.stop_propagation()
 
-        # Database Saving
         await save_channel(ch_id, ch_title)
         await add_ch_to_group(gid, db_list, ch_id)
         
-        # 🚨 SAFETY VERIFICATION CHECK 🚨
         cfg = await get_forward_settings()
         if ch_id not in cfg.get("routing_groups", {}).get(gid, {}).get(db_list, []):
-            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Database Error!</b>\nCould not save channel to this group. Group might have been deleted.</blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+            await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Database Error!</b>\nFailed to allocate space in memory registry.</blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
             return message.stop_propagation()
         
         success_markup = InlineKeyboardMarkup([
-            [btn("Add Another", f"af_chadd_{list_type}_{gid}", "check", "➕", ButtonStyle.SUCCESS),
-             btn("Back to Group", cb_back, "bolt", "📁", ButtonStyle.PRIMARY)]
+            [btn("Link Another", f"af_chadd_{list_type}_{gid}", "check", "➕", ButtonStyle.SUCCESS),
+             btn("Back to Hub", cb_back, "bolt", "🌐", ButtonStyle.PRIMARY)]
         ])
         await message.reply(
-            f"<blockquote>{pe('check', '✅')} <b>Cʜᴀɴɴᴇʟ Lɪɴᴋᴇᴅ ᴛᴏ Gʀᴏᴜᴘ!</b>\n\n• <b>Channel:</b> {ch_title}\n• <b>ID:</b> <code>{ch_id}</code>\n• <b>Role:</b> {list_type.capitalize()}</blockquote>",
+            f"<blockquote>{pe('check', '✅')} <b>Nᴏᴅᴇ Iɴᴛᴇɢʀᴀᴛᴇᴅ!</b>\n\n• <b>Node:</b> {ch_title}\n• <b>Net-ID:</b> <code>{ch_id}</code>\n• <b>Class:</b> {list_type.capitalize()}</blockquote>",
             reply_markup=success_markup, parse_mode=ParseMode.HTML
         )
         return message.stop_propagation()
 
 
 # ==========================================
-# 6️⃣ REAL-TIME GROUP-BASED ROUTING ENGINE
+# 6️⃣ REAL-TIME NETWORK ROUTER (USERBOT COMPATIBLE)
 # ==========================================
 
 @Client.on_message(filters.channel, group=5)
 async def auto_forward_channel_post(client: Client, message: Message):
     cfg = await get_forward_settings()
-    
-    if not cfg.get("is_enabled", True):
-        return
+    if not cfg.get("is_enabled", True): return
         
     groups = cfg.get("routing_groups", {})
-    if not groups:
-        return
+    if not groups: return
         
-    # Find all target channels from groups where this channel is a MAIN
     target_ids = set()
     for gid, gdata in groups.items():
         if message.chat.id in gdata.get("mains", []):
@@ -477,8 +466,7 @@ async def auto_forward_channel_post(client: Client, message: Message):
                 if t_id != message.chat.id:
                     target_ids.add(t_id)
                     
-    if not target_ids:
-        return
+    if not target_ids: return
 
     use_forward_tag = cfg.get("forward_tag", False)
     success, failed = 0, 0
@@ -489,42 +477,22 @@ async def auto_forward_channel_post(client: Client, message: Message):
                 await message.forward(chat_id=target_id)
             else:
                 if message.text:
-                    await client.send_message(chat_id=target_id, text=message.text.html, reply_markup=message.reply_markup, parse_mode=ParseMode.HTML)
+                    await client.send_message(chat_id=target_id, text=message.text.html, parse_mode=ParseMode.HTML)
                 else:
-                    await message.copy(chat_id=target_id, caption=message.caption.html if message.caption else "", reply_markup=message.reply_markup, parse_mode=ParseMode.HTML)
+                    await message.copy(chat_id=target_id, caption=message.caption.html if message.caption else "", parse_mode=ParseMode.HTML)
             success += 1
-        except FloodWait as e:
-            await asyncio.sleep(e.value + 1)
-            try:
-                if use_forward_tag:
-                    await message.forward(chat_id=target_id)
-                else:
-                    if message.text:
-                        await client.send_message(chat_id=target_id, text=message.text.html, reply_markup=message.reply_markup, parse_mode=ParseMode.HTML)
-                    else:
-                        await message.copy(chat_id=target_id, caption=message.caption.html if message.caption else "", reply_markup=message.reply_markup, parse_mode=ParseMode.HTML)
-                success += 1
-            except Exception:
-                failed += 1
-        except (ChatAdminRequired, ChannelPrivate):
-            failed += 1
         except Exception as e:
-            print(f"[AutoForward Group Error] Target {target_id}: {e}")
             failed += 1
-
-        await asyncio.sleep(0.25)
+        await asyncio.sleep(0.5)
 
     if cfg.get("log_enabled", False) and LOG_CHANNEL and (success > 0 or failed > 0):
-        mode_str = "Forwarded (With Tag)" if use_forward_tag else "Copied (Clean, Emojis Retained)"
         try:
             await client.send_message(
                 LOG_CHANNEL,
-                f"<blockquote>{pe('bolt', '⚡')} <b>Gʀᴏᴜᴘ Rᴏᴜᴛɪɴɢ Rᴇᴘᴏʀᴛ</b>\n\n"
-                f"• <b>Source:</b> <code>{message.chat.id}</code>\n"
-                f"• <b>Mode:</b> {mode_str}\n"
-                f"• <b>Delivered:</b> <code>{success}</code> channels\n"
-                f"• <b>Failed:</b> <code>{failed}</code></blockquote>",
+                f"<blockquote>{pe('bolt', '⚡')} <b>Nᴇᴛᴡᴏʀᴋ Sʏɴᴄ Rᴇᴘᴏʀᴛ</b>\n\n"
+                f"• <b>Source Node:</b> <code>{message.chat.id}</code>\n"
+                f"• <b>Packets Delivered:</b> <code>{success}</code>\n"
+                f"• <b>Packet Loss:</b> <code>{failed}</code></blockquote>",
                 parse_mode=ParseMode.HTML
             )
-        except Exception:
-            pass
+        except: pass
