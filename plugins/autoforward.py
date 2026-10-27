@@ -287,8 +287,8 @@ async def generate_group_5min_link(client: Client, query: CallbackQuery):
     except: await query.message.edit_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
 
 
-# ==========================================
-# 5️⃣ MANUAL INPUT CATCHER
+## ==========================================
+# 5️⃣ MANUAL INPUT CATCHER (SMART USERBOT AUTO-PROMOTE 🚀)
 # ==========================================
 @Client.on_message(filters.private & ~filters.command(["start", "help", "panel", "forward", "settings", "broadcast", "sysinfo", "addadmin", "deladmin", "removeadmin", "login", "logout"]), group=-2)
 async def catch_manual_inputs(client: Client, message: Message):
@@ -338,23 +338,59 @@ async def catch_manual_inputs(client: Client, message: Message):
             return message.stop_propagation()
 
         ch_title = f"Node {ch_id}"
+        extra_msg = ""
+        
         if list_type == "target":
+            # Get the exact Userbot ID that was logged in
+            from plugins.login import USER_CLIENTS
+            if uid not in USER_CLIENTS:
+                await message.reply(f"<blockquote>{pe('cross', '❌')} <b>No Userbot Session Found!</b>\nPlease type /login first so the bot knows which account to promote.</blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+                return message.stop_propagation()
+            
             try:
-                chat = await client.get_chat(ch_id)
-                ch_title = chat.title or f"Node {ch_id}"
+                ubot_client = USER_CLIENTS[uid]
+                ubot_me = await ubot_client.get_me()
+                target_userbot_id = ubot_me.id
+            except Exception as e:
+                await message.reply(f"❌ Userbot fetch error: {e}")
+                return message.stop_propagation()
+
+            try:
+                # 1. Ensure main Bot is in the channel
+                try:
+                    chat = await client.get_chat(ch_id)
+                    ch_title = chat.title or f"Node {ch_id}"
+                except ChannelPrivate:
+                    raise Exception("Main Bot is NOT added to the target channel! Please add the Bot to the destination channel FIRST.")
+
+                # 2. Ensure main Bot has admin rights to promote others
                 bot_member = await client.get_chat_member(ch_id, "me")
                 if not bot_member.privileges or not bot_member.privileges.can_promote_members:
                     raise Exception("Bot needs 'Add New Admins' permission in the destination channel!")
-                await client.promote_chat_member(
-                    chat_id=ch_id, user_id=uid,
-                    privileges=ChatPrivileges(
-                        can_manage_chat=True, can_post_messages=True, can_edit_messages=True,
-                        can_delete_messages=True, can_invite_users=True, can_restrict_members=True,
-                        can_pin_messages=True, can_change_info=True
-                    )
-                )
+                
+                # 3. Promote the LOGGED IN USERBOT (not the chatting user)
+                try:
+                    user_member = await client.get_chat_member(ch_id, target_userbot_id)
+                    if user_member.status in [ChatMemberStatus.OWNER, ChatMemberStatus.ADMINISTRATOR]:
+                        extra_msg = "\n• <b>System Action:</b> Userbot is already an Admin. Skipping. 🛡️"
+                    else:
+                        raise Exception("Needs Promotion")
+                except Exception:
+                    try:
+                        await client.promote_chat_member(
+                            chat_id=ch_id, user_id=target_userbot_id,
+                            privileges=ChatPrivileges(
+                                can_manage_chat=True, can_post_messages=True, can_edit_messages=True,
+                                can_delete_messages=True, can_invite_users=True, can_restrict_members=True,
+                                can_pin_messages=True, can_change_info=True
+                            )
+                        )
+                        extra_msg = "\n• <b>System Action:</b> Userbot Auto-Promoted to Admin! 🛡️"
+                    except Exception as promote_err:
+                        raise promote_err
+
             except Exception as e:
-                await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Auto-Promote Failed!</b>\n\n<b>Error:</b> <code>{e}</code></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+                await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Target Setup Failed!</b>\n\n<b>Error:</b> <code>{e}</code></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
                 return message.stop_propagation()
         else:
             try:
@@ -371,14 +407,12 @@ async def catch_manual_inputs(client: Client, message: Message):
             await message.reply(f"<blockquote>{pe('cross', '❌')} <b>Database Error!</b></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
             return message.stop_propagation()
         
-        extra_msg = "\n• <b>System Action:</b> Userbot Auto-Promoted to Admin! 🛡️" if list_type == "target" else ""
         success_markup = InlineKeyboardMarkup([
             [btn("Link Another", f"af_chadd_{list_type}_{gid}", "check", "➕", ButtonStyle.SUCCESS),
              btn("Back to Hub", cb_back, "bolt", "🌐", ButtonStyle.PRIMARY)]
         ])
         await message.reply(f"<blockquote>{pe('check', '✅')} <b>Nᴏᴅᴇ Iɴᴛᴇɢʀᴀᴛᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>\n\n• <b>Node:</b> {ch_title}\n• <b>Net-ID:</b> <code>{ch_id}</code>\n• <b>Class:</b> {list_type.capitalize()}{extra_msg}</blockquote>", reply_markup=success_markup, parse_mode=ParseMode.HTML)
         return message.stop_propagation()
-
 
 # ==========================================
 # 6️⃣ ENGINE 6: FULL RESTRICTED BYPASS (SMART FALLBACK)
