@@ -8,10 +8,9 @@ from pyrogram.errors import (
     SessionPasswordNeeded, PasswordHashInvalid
 )
 
-from database.database import get_session, set_session, delete_session, get_all_sessions
+from database.database import get_session, set_session, delete_session
 from config import APP_ID, API_HASH
 from plugins.start import is_staff
-# Import Engine 6 (Messages) aur Engine 7 (Channel Joins)
 from plugins.autoforward import auto_forward_channel_post, userbot_joined_channel_alert
 
 USER_CLIENTS = {}
@@ -26,11 +25,7 @@ async def login_command(bot: Client, message: Message):
         if await get_session(user_id) or user_id in USER_CLIENTS:
             return await message.reply("❌ **You are already logged in. Use /logout first.**")
 
-        phone_msg = await bot.ask(
-            user_id,
-            "<blockquote>📱 **Send your phone number with country code**\nExample: <code>+917xxxxxxxxx</code></blockquote>",
-            timeout=300
-        )
+        phone_msg = await bot.ask(user_id, "<blockquote>📱 **Send your phone number with country code**\nExample: <code>+917xxxxxxxxx</code></blockquote>", timeout=300)
         if phone_msg.text == "/cancel": return await phone_msg.reply("❌ Cancelled")
 
         temp_client = Client(":memory:", api_id=APP_ID, api_hash=API_HASH)
@@ -41,11 +36,7 @@ async def login_command(bot: Client, message: Message):
             await temp_client.disconnect()
             return await phone_msg.reply("❌ Invalid phone number.")
 
-        otp_msg = await bot.ask(
-            user_id,
-            "<blockquote>💬 **OTP Sent!**\nSend the OTP like: <code>1 2 3 4 5</code>\n<i>(Type /cancel to stop)</i></blockquote>",
-            timeout=300
-        )
+        otp_msg = await bot.ask(user_id, "<blockquote>💬 **OTP Sent!**\nSend the OTP like: <code>1 2 3 4 5</code>\n<i>(Type /cancel to stop)</i></blockquote>", timeout=300)
         if otp_msg.text == "/cancel":
             await temp_client.disconnect()
             return await otp_msg.reply("❌ Cancelled")
@@ -71,12 +62,11 @@ async def login_command(bot: Client, message: Message):
         await temp_client.disconnect()
         await set_session(user_id, session_string)
         
-        # Start Userbot
         ubot = Client(f"ubot_{user_id}", session_string=session_string, api_id=APP_ID, api_hash=API_HASH)
         
-        # 🔥 Bind Forwarding & Join Detectors 🔥
-        ubot.add_handler(MessageHandler(auto_forward_channel_post, filters.channel))
-        ubot.add_handler(ChatMemberUpdatedHandler(userbot_joined_channel_alert, filters.channel))
+        # 🔥 THE ULTIMATE FIX: ~filters.me applied directly to Handlers to catch Supergroups!
+        ubot.add_handler(MessageHandler(auto_forward_channel_post, ~filters.me))
+        ubot.add_handler(ChatMemberUpdatedHandler(userbot_joined_channel_alert))
         
         await ubot.start()
         USER_CLIENTS[user_id] = ubot
