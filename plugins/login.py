@@ -3,6 +3,7 @@ import asyncio
 from pyrogram import Client, filters
 from pyrogram.types import Message
 from pyrogram.handlers import MessageHandler, ChatMemberUpdatedHandler
+from pyrogram.enums import ParseMode  # 🔥 FIX: Enum imported for HTML formatting
 from pyrogram.errors import (
     PhoneNumberInvalid, PhoneCodeInvalid, PhoneCodeExpired,
     SessionPasswordNeeded, PasswordHashInvalid
@@ -64,17 +65,18 @@ async def login_command(bot: Client, message: Message):
         
         ubot = Client(f"ubot_{user_id}", session_string=session_string, api_id=APP_ID, api_hash=API_HASH)
         
-        # 🔥 THE ULTIMATE FIX: ~filters.me applied directly to Handlers to catch Supergroups!
         ubot.add_handler(MessageHandler(auto_forward_channel_post, ~filters.me))
         ubot.add_handler(ChatMemberUpdatedHandler(userbot_joined_channel_alert))
         
         await ubot.start()
         USER_CLIENTS[user_id] = ubot
 
-        await message.reply("<blockquote>✅ **Lᴏɢɪɴ Sᴜᴄᴄᴇssғᴜʟ!**\nYour account is now connected and the Auto-Forwarder Engine is active!</blockquote>", parse_mode="HTML")
+        # 🔥 FIX: parse_mode=ParseMode.HTML (Without inverted commas)
+        await message.reply("<blockquote>✅ **Lᴏɢɪɴ Sᴜᴄᴄᴇssғᴜʟ!**\nYour account is now connected and the Auto-Forwarder Engine is active!</blockquote>", parse_mode=ParseMode.HTML)
 
     except Exception as e:
         await message.reply(f"❌ Error during login: <code>{e}</code>")
+
 
 @Client.on_message(filters.command("logout") & filters.private)
 async def logout_command(bot: Client, message: Message):
@@ -87,5 +89,7 @@ async def logout_command(bot: Client, message: Message):
         del USER_CLIENTS[uid]
 
     await delete_session(uid)
-    await message.reply("<blockquote>✅ **Lᴏɢɢᴇᴅ Oᴜᴛ!**\nYour Userbot session has been deleted and stopped.</blockquote>", parse_mode="HTML")
+    
+    # 🔥 FIX: parse_mode=ParseMode.HTML (Without inverted commas)
+    await message.reply("<blockquote>✅ **Lᴏɢɢᴇᴅ Oᴜᴛ!**\nYour Userbot session has been deleted and stopped.</blockquote>", parse_mode=ParseMode.HTML)
     
