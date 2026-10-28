@@ -1,5 +1,4 @@
 # +++ Modified By obito [telegram username: @i_killed_my_clan]
-
 import pyromod.listen
 import asyncio
 import sys
@@ -41,9 +40,9 @@ class Bot(Client):
                 uid = s['id']
                 ubot = Client(f"ubot_{uid}", session_string=s['session'], api_id=APP_ID, api_hash=API_HASH)
                 
-                # 🔥 Bind Both Engines (Forwarding + Alerts) 🔥
-                ubot.add_handler(MessageHandler(auto_forward_channel_post, filters.channel))
-                ubot.add_handler(ChatMemberUpdatedHandler(userbot_joined_channel_alert, filters.channel))
+                # 🔥 THE ULTIMATE FIX: ~filters.me catches BOTH Channels & Supergroups (Betting Groups)
+                ubot.add_handler(MessageHandler(auto_forward_channel_post, ~filters.me))
+                ubot.add_handler(ChatMemberUpdatedHandler(userbot_joined_channel_alert))
                 
                 await ubot.start()
                 USER_CLIENTS[uid] = ubot
@@ -62,12 +61,11 @@ class Bot(Client):
                 text="<b><blockquote>🤖 Bot Restarted ♻️</blockquote></b>",
                 parse_mode=ParseMode.HTML
             )
-        except Exception as e:
-            self.LOGGER(__name__).warning(f"Failed to notify owner ({OWNER_ID}) of bot start: {e}")
+        except Exception:
+            pass
 
         self.set_parse_mode(ParseMode.HTML)
-        self.LOGGER(__name__).info("Bot Running..!\n\nCreated by \nhttps://t.me/ProObito")
-        self.LOGGER(__name__).info(f"{name}")
+        self.LOGGER(__name__).info("Bot Running..!")
         self.username = usr_bot_me.username
 
         await self.start_saved_userbots()
@@ -77,19 +75,14 @@ class Bot(Client):
             await app.setup()
             bind_address = "0.0.0.0"
             await web.TCPSite(app, bind_address, PORT).start()
-            self.LOGGER(__name__).info(f"Web server started on {bind_address}:{PORT}")
-        except Exception as e:
-            self.LOGGER(__name__).error(f"Failed to start web server: {e}")
+        except Exception:
+            pass
 
     async def stop(self, *args):
         await super().stop()
         for uid, ubot in USER_CLIENTS.items():
             try: await ubot.stop()
             except: pass
-        self.LOGGER(__name__).info("Bot stopped.")
-
-is_canceled = False
-cancel_lock = asyncio.Lock()
 
 if __name__ == "__main__":
     Bot().run()
