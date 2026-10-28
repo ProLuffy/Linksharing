@@ -417,9 +417,9 @@ async def catch_manual_inputs(client: Client, message: Message):
 
 
 # ==========================================
-# 6️⃣ ENGINE 6: UNIVERSAL ROUTER (SUPER OMNI-CATCHER) 🚀
+# 6️⃣ ENGINE 6: UNIVERSAL ROUTER (SUPER OMNI-CATCHER + LIVE ERROR REPORTER) 🚀
 # ==========================================
-@Client.on_message(~filters.me, group=5) # 🔥 FIX: Ab ye Channels aur Supergroups dono pakdega!
+@Client.on_message(~filters.me, group=5)
 async def auto_forward_channel_post(client: Client, message: Message):
     if not message.chat: return
     
@@ -432,7 +432,6 @@ async def auto_forward_channel_post(client: Client, message: Message):
     target_ids = set()
     is_source_match = False
     
-    # 🔥 FIX: Smart ID Matcher (Bypasses -100 mismatches)
     current_chat_str = str(message.chat.id).replace("-100", "").replace("-", "")
     
     for gid, gdata in groups.items():
@@ -453,7 +452,7 @@ async def auto_forward_channel_post(client: Client, message: Message):
 
     for target_id in target_ids:
         try:
-            # 🟢 STEP 1: NORMAL ROUTE (FAST)
+            # 🟢 STEP 1: NORMAL ROUTE
             if use_forward_tag:
                 await message.forward(chat_id=target_id)
             else:
@@ -461,30 +460,35 @@ async def auto_forward_channel_post(client: Client, message: Message):
             success += 1
             
         except Exception as e:
-            # 🔴 STEP 2: RESTRICTED CHANNEL BYPASS (FALLBACK)
-            try:
-                if message.text:
-                    await client.send_message(chat_id=target_id, text=message.text.html, parse_mode=ParseMode.HTML)
-                else:
-                    file_path = await client.download_media(message)
-                    caption = message.caption.html if message.caption else ""
-                    
-                    if message.photo: await client.send_photo(chat_id=target_id, photo=file_path, caption=caption, parse_mode=ParseMode.HTML)
-                    elif message.video: await client.send_video(chat_id=target_id, video=file_path, caption=caption, parse_mode=ParseMode.HTML)
-                    elif message.document: await client.send_document(chat_id=target_id, document=file_path, caption=caption, parse_mode=ParseMode.HTML)
-                    elif message.audio: await client.send_audio(chat_id=target_id, audio=file_path, caption=caption, parse_mode=ParseMode.HTML)
-                    elif message.voice: await client.send_voice(chat_id=target_id, voice=file_path, caption=caption, parse_mode=ParseMode.HTML)
-                    
-                    if file_path and os.path.exists(file_path):
-                        os.remove(file_path)
-                success += 1
-            except Exception as bypass_err:
+            # 🔴 STEP 2: RESTRICTED CHANNEL BYPASS (FAST DOWNLOAD - REQUIRES TGCRYPTO)
+            if "RESTRICTED" in str(e).upper() or "PROTECTED" in str(e).upper():
+                try:
+                    if message.text:
+                        await client.send_message(chat_id=target_id, text=message.text.html, parse_mode=ParseMode.HTML)
+                    else:
+                        file_path = await client.download_media(message)
+                        caption = message.caption.html if message.caption else ""
+                        
+                        if message.photo: await client.send_photo(chat_id=target_id, photo=file_path, caption=caption, parse_mode=ParseMode.HTML)
+                        elif message.video: await client.send_video(chat_id=target_id, video=file_path, caption=caption, parse_mode=ParseMode.HTML)
+                        elif message.document: await client.send_document(chat_id=target_id, document=file_path, caption=caption, parse_mode=ParseMode.HTML)
+                        elif message.audio: await client.send_audio(chat_id=target_id, audio=file_path, caption=caption, parse_mode=ParseMode.HTML)
+                        elif message.voice: await client.send_voice(chat_id=target_id, voice=file_path, caption=caption, parse_mode=ParseMode.HTML)
+                        elif message.sticker: await client.send_sticker(chat_id=target_id, sticker=file_path)
+                        
+                        if file_path and os.path.exists(file_path):
+                            os.remove(file_path)
+                    success += 1
+                except Exception as bypass_err:
+                    failed += 1
+                    error_logs.append(f"Target {target_id} (Bypass Error): {bypass_err}")
+            else:
                 failed += 1
-                error_logs.append(f"Bypass Error: {bypass_err}")
+                error_logs.append(f"Target {target_id} (Normal Error): {e}")
             
         await asyncio.sleep(0.5)
 
-    # 🚨 LIVE ERROR REPORTER TO OWNER INBOX
+    # 🚨 LIVE ERROR REPORTER
     if failed > 0 and error_logs:
         try:
             err_text = "\n".join([f"<code>{err}</code>" for err in error_logs[:3]])
