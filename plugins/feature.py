@@ -878,28 +878,6 @@ async def execute_repost_loop(client: Client, query: CallbackQuery):
     final_text = f"<blockquote><b>✅ Reposting Completed!</b>\n\nTotal Sent: {success}\nFailed: {failed}</blockquote>"
     await query.message.edit_text(final_text, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏠 Menu", callback_data="start_menu")]]), parse_mode=ParseMode.HTML)
     
-# --- HOME & BACK GENERAL HANDLERS ---
-@Client.on_callback_query(filters.regex("^(start_menu|close)$"))
-async def general_navigation(client: Client, query: CallbackQuery):
-    try: await query.answer() 
-    except: pass
-    
-    data = query.data
-    if data == "close":
-        await query.message.delete()
-    elif data == "start_menu":
-        user_mention = query.from_user.mention
-        from config import START_PIC
-        from start import CHANNEL_HELP_START, start_markup # Apne import ke hisab se adjust kar lena
-        try:
-            await query.message.edit_media(
-                media=InputMediaPhoto(media=START_PIC, caption=CHANNEL_HELP_START.format(mantion=user_mention)),
-                reply_markup=start_markup()
-            )
-        except:
-            await query.message.delete()
-            await client.send_photo(query.message.chat.id, photo=START_PIC, caption=CHANNEL_HELP_START.format(mantion=user_mention), reply_markup=start_markup())
-
 
 # ==========================================
 # 1️⃣ FAVOURITE BUTTONS FEATURE
