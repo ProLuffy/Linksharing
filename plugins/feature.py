@@ -170,7 +170,7 @@ async def show_preview(client, user_id, chat_id):
 
 # ==========================================
 # MAIN MESSAGE CATCHER (DRAFT + LIVE EDIT)
-# ==========================================
+# ======================================.  
 @Client.on_message(filters.private & is_owner_or_admin, group=-1)
 async def catch_post_content(client: Client, message: Message):
     if message.text and message.text.startswith("/"):
@@ -182,19 +182,35 @@ async def catch_post_content(client: Client, message: Message):
     if state and state.startswith("WAITING_FOR_TIME_"): 
         return 
 
-    # --- 1. LIVE CHANNEL EDIT FLOW (JAB NAYA DATA AAYE) ---
+    # 🔥 1. NEW: FAV BUTTON SAVE LOGIC
+    if state == "WAITING_FOR_FAV_INPUT":
+        if not message.text:
+            return await message.reply("❌ Please send text only in the correct format.")
+            
+        try:
+            name, link = message.text.split('-', 1)
+            new_btn = {"name": name.strip(), "url": link.strip()}
+            if user_id not in USER_FAV_BUTTONS:
+                USER_FAV_BUTTONS[user_id] = []
+            USER_FAV_BUTTONS[user_id].append(new_btn)
+            
+            POST_STATE[user_id]["state"] = "" # Reset state
+            markup = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Back to Fav Buttons", callback_data="fav_buttons")]])
+            return await message.reply("<blockquote><b>✅ Favourite Button Saved Successfully!</b></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+        except:
+            return await message.reply("❌ Invalid format! Please use:\n<code>Name - Link</code>", parse_mode=ParseMode.HTML)
+
+    # --- 2. LIVE CHANNEL EDIT FLOW ---
     if state in ["LIVE_WAIT_CAP", "LIVE_WAIT_BTN", "LIVE_WAIT_MEDIA"]:
         chat_id = POST_STATE[user_id].get("live_chat_id")
         msg_id = POST_STATE[user_id].get("live_msg_id")
+        if not chat_id or not msg_id: return await message.reply("❌ Live edit session expired!")
         
-        if not chat_id or not msg_id:
-            return await message.reply("❌ Live edit session expired!")
-            
         try:
             if state == "LIVE_WAIT_CAP":
                 new_cap = message.text or message.caption or ""
                 await client.edit_message_caption(chat_id, msg_id, caption=new_cap, parse_mode=ParseMode.HTML)
-                await message.reply("<blockquote><b>✅ Caption updated successfully in the channel. دونs</b></blockquote>", parse_mode=ParseMode.HTML)
+                await message.reply("<blockquote><b>✅ Caption updated successfully in the channel.</b></blockquote>", parse_mode=ParseMode.HTML)
                 
             elif state == "LIVE_WAIT_BTN":
                 if message.text.lower() == "skip":
@@ -207,7 +223,6 @@ async def catch_post_content(client: Client, message: Message):
                             name, link = btn.split('-', 1)
                             name = name.strip(); link = link.strip()
                             btn_style = None
-                            
                             if name.lower().startswith("#g "): btn_style = ButtonStyle.SUCCESS; name = name[3:].strip()
                             elif name.lower().startswith("#r "): btn_style = ButtonStyle.DANGER; name = name[3:].strip()
                             elif name.lower().startswith("#b "): btn_style = ButtonStyle.PRIMARY; name = name[3:].strip()
@@ -216,19 +231,13 @@ async def catch_post_content(client: Client, message: Message):
                             else: row_buttons.append(InlineKeyboardButton(name, url=link))
                         buttons.append(row_buttons)
                     parsed_buttons = InlineKeyboardMarkup(buttons)
-                    
                 await client.edit_message_reply_markup(chat_id, msg_id, reply_markup=parsed_buttons)
                 await message.reply("<blockquote><b>✅ Buttons updated successfully in the channel.</b></blockquote>", parse_mode=ParseMode.HTML)
                 
             elif state == "LIVE_WAIT_MEDIA":
                 from pyrogram.types import InputMediaPhoto, InputMediaVideo, InputMediaAnimation, InputMediaDocument
-                
-                # Pehle purane message ki details nikal lo taaki caption/media loss na ho
                 old_msg = await client.get_messages(chat_id, msg_id)
-                existing_caption = old_msg.caption or old_msg.text or ""
-                
-                # Agar user ne naye media ke sath caption diya hai toh wo use karo, nahi toh purana rakho
-                final_caption = message.caption or existing_caption
+                final_caption = message.caption or old_msg.caption or old_msg.text or ""
                 
                 media = None
                 if message.photo: media = InputMediaPhoto(message.photo.file_id, caption=final_caption, parse_mode=ParseMode.HTML)
@@ -238,39 +247,30 @@ async def catch_post_content(client: Client, message: Message):
                 
                 if media:
                     await client.edit_message_media(chat_id, msg_id, media=media)
-                    await message.reply("<blockquote><b>✅ Media & Caption updated successfully!</b></blockquote>", parse_mode=ParseMode.HTML)
-                else:
-                    await message.reply("❌ Unsupported media type.")
-                    
-        except Exception as e:
-            await message.reply(f"<blockquote><b>❌ Error:</b> {e}</blockquote>", parse_mode=ParseMode.HTML)
-            
+                    await message.reply("<blockquote><b>✅ Media updated successfully!</b></blockquote>", parse_mode=ParseMode.HTML)
+                else: await message.reply("❌ Unsupported media type.")
+        except Exception as e: await message.reply(f"<blockquote><b>❌ Error:</b> {e}</blockquote>", parse_mode=ParseMode.HTML)
         POST_STATE[user_id]["state"] = "IDLE_POST" 
         return message.stop_propagation()
 
-    # --- 2. CREATE POST FLOW ---
+    # --- 3. CREATE POST FLOW ---
     if state == "WAITING_FOR_MESSAGE":
         POST_STATE[user_id]["message_obj"] = message
         POST_STATE[user_id]["state"] = "WAITING_FOR_BUTTONS"
-        button_text = """<blockquote expandable><b>⚙️ Sᴇᴛ ᴛʜᴇ Iɴʟɪɴᴇ Bᴜᴛᴛᴏɴs</b>\n\n• <b>Sᴛᴀɴᴅᴀʀᴅ Bᴜᴛᴛᴏɴs:</b>\n<code>Button text - t.me/LinkExample</code>\n\n• <b>Mᴜʟᴛɪᴘʟᴇ ɪɴ Sᴀᴍᴇ Rᴏᴡ:</b>\n<code>Btn 1 - Link && Btn 2 - Link</code>\n\n• <b>🎨 Cᴏʟᴏʀᴇᴅ Bᴜᴛᴛᴏɴs (Kurigram):</b>\n<code>#g Green - Link</code>\n<code>#r Red - Link</code>\n<code>#b Blue - Link</code>\n\n<i>(Send 'skip' if you don't want any buttons)</i></blockquote>"""
+        button_text = "<blockquote><b>⚙️ Sᴇᴛ ᴛʜᴇ Iɴʟɪɴᴇ Bᴜᴛᴛᴏɴs</b>\n\n<b>Example Format:</b>\n<code>Button Name - https://t.me/link</code>\n\n• <b>Single:</b> <code>Btn 1 - link</code>\n• <b>Multiple:</b> <code>Btn 1 - link && Btn 2 - link</code>\n• <b>Colored (Kurigram):</b> <code>#g Green - link</code>\n\n<i>(Send 'skip' if you don't want any buttons)</i></blockquote>"
         await message.reply(button_text, parse_mode=ParseMode.HTML)
         message.stop_propagation()
 
-    # --- 3. EDIT MEDIA / CAPTION FLOW (Draft Edit) ---
+    # --- 4. DRAFT EDIT WAIT FLOW ---
     elif state in ["EDIT_MEDIA", "EDIT_CAPTION"]:
         POST_STATE[user_id]["pending_change"] = message
         POST_STATE[user_id]["state"] = f"CONFIRM_{state}"
-        markup = InlineKeyboardMarkup([
-            [InlineKeyboardButton("❌ NO", callback_data="confirm_edit_no"), InlineKeyboardButton("✅ YES", callback_data="confirm_edit_yes")]
-        ])
+        markup = InlineKeyboardMarkup([[InlineKeyboardButton("❌ NO", callback_data="confirm_edit_no"), InlineKeyboardButton("✅ YES", callback_data="confirm_edit_yes")]])
         await message.reply("<blockquote><b>Do you confirm the changes?</b></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
         message.stop_propagation()
 
-    # --- 4. BUTTONS PARSING (CREATE OR DRAFT EDIT) ---
     elif state in ["WAITING_FOR_BUTTONS", "EDIT_BUTTON"]:
-        if not message.text:
-            return await message.reply("<blockquote><b>❌ Please send text for buttons or type 'skip'.</b></blockquote>", parse_mode=ParseMode.HTML)
-
+        if not message.text: return await message.reply("❌ Please send text for buttons or type 'skip'.")
         if message.text.lower() == "skip":
             parsed_buttons = None
         else:
@@ -282,7 +282,6 @@ async def catch_post_content(client: Client, message: Message):
                         name, link = btn.split('-', 1)
                         name = name.strip(); link = link.strip()
                         btn_style = None
-                        
                         if name.lower().startswith("#g "): btn_style = ButtonStyle.SUCCESS; name = name[3:].strip()
                         elif name.lower().startswith("#r "): btn_style = ButtonStyle.DANGER; name = name[3:].strip()
                         elif name.lower().startswith("#b "): btn_style = ButtonStyle.PRIMARY; name = name[3:].strip()
@@ -291,15 +290,12 @@ async def catch_post_content(client: Client, message: Message):
                         else: row_buttons.append(InlineKeyboardButton(name, url=link))
                     buttons.append(row_buttons)
                 parsed_buttons = InlineKeyboardMarkup(buttons)
-            except Exception:
-                return await message.reply("<blockquote><b>❌ Invalid Button Format!</b>\nTry again or type 'skip'.</blockquote>", parse_mode=ParseMode.HTML)
+            except Exception: return await message.reply("❌ Invalid Button Format! Try again or type 'skip'.")
 
         if state == "EDIT_BUTTON":
             POST_STATE[user_id]["pending_buttons"] = parsed_buttons
             POST_STATE[user_id]["state"] = "CONFIRM_EDIT_BUTTON"
-            markup = InlineKeyboardMarkup([
-                [InlineKeyboardButton("❌ NO", callback_data="confirm_edit_no"), InlineKeyboardButton("✅ YES", callback_data="confirm_edit_yes")]
-            ])
+            markup = InlineKeyboardMarkup([[InlineKeyboardButton("❌ NO", callback_data="confirm_edit_no"), InlineKeyboardButton("✅ YES", callback_data="confirm_edit_yes")]])
             await message.reply("<blockquote><b>Do you confirm the changes?</b></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
         else:
             POST_STATE[user_id]["buttons"] = parsed_buttons
@@ -307,31 +303,29 @@ async def catch_post_content(client: Client, message: Message):
             await show_preview(client, user_id, message.chat.id)
         message.stop_propagation()
 
-    # --- 5. POST IDENTIFIED / LIVE EDIT IDENTIFICATION ---
+    # 🔥 5. FIX: POST IDENTIFIED (ONLY WORK SOMETHING IS FORWARDED FROM CHANNEL )
     else:
-        live_chat_id = message.forward_from_chat.id if message.forward_from_chat else None
-        live_msg_id = message.forward_from_message_id if message.forward_from_message_id else None
+        from pyrogram import enums
+        if message.forward_from_chat and message.forward_from_chat.type == enums.ChatType.CHANNEL:
+            live_chat_id = message.forward_from_chat.id
+            live_msg_id = message.forward_from_message_id
 
-        POST_STATE[user_id] = {
-            "state": "IDLE_POST", 
-            "mode": "single", 
-            "message_obj": message, 
-            "live_chat_id": live_chat_id,
-            "live_msg_id": live_msg_id,
-            "buttons": message.reply_markup if message.reply_markup else None
-        }
-        
-        if live_chat_id:
+            POST_STATE[user_id] = {
+                "state": "IDLE_POST", 
+                "mode": "single", 
+                "message_obj": message, 
+                "live_chat_id": live_chat_id,
+                "live_msg_id": live_msg_id,
+                "buttons": message.reply_markup if message.reply_markup else None
+            }
             chat_id_str = str(live_chat_id).replace('-100', '')
             text = f"<blockquote><b>📨 Select what you want to edit</b>\n\n<b>Message link:</b> https://t.me/c/{chat_id_str}/{live_msg_id}</blockquote>"
             from plugins.start import live_edit_markup
             await message.reply(text, reply_markup=live_edit_markup(), parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+            message.stop_propagation()
         else:
-            markup = InlineKeyboardMarkup([[InlineKeyboardButton("✍️ Edit post", callback_data="edit_identified_post")]])
-            await message.reply("<blockquote><b>📨 Post identified</b></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+            return
             
-        message.stop_propagation()
-
 
 
 @Client.on_callback_query(filters.regex("^(edit_button|edit_caption|edit_media|show_preview|edit_identified_post|confirm_edit_yes|confirm_edit_no|live_edit_.*|live_rm_.*)$"))
@@ -920,13 +914,13 @@ async def favourite_buttons_menu(client: Client, query: CallbackQuery):
     user_id = query.from_user.id
     favs = USER_FAV_BUTTONS.get(user_id, [])
     
-    text = "<b>⭐ Favourite Buttons Manager</b>\n\nYahan aap apne regular buttons save kar sakte hain taaki post banate waqt ek click me add ho sakein.\n\n"
+    text = "<b>⭐ Favourite Buttons Manager</b>\n\nSave your frequently used inline buttons here to quickly attach them to future posts.\n\n"
     if favs:
         text += "<b>Saved Buttons:</b>\n"
         for i, btn in enumerate(favs, 1):
             text += f"{i}. {btn['name']} - <code>{btn['url']}</code>\n"
     else:
-        text += "<i>No favourite buttons saved yet.</i>"
+        text += "<i>No favourite buttons have been saved yet.</i>"
         
     markup = InlineKeyboardMarkup([
         [InlineKeyboardButton("➕ Add New Button", callback_data="add_fav_btn")],
@@ -947,12 +941,14 @@ async def ask_fav_button_input(client: Client, query: CallbackQuery):
     
     text = (
         "<b>➕ Add Favourite Button</b>\n\n"
-        "<b>Example Format:</b>\n"
+        "<b>Required Format:</b>\n"
         "<code>Button Name - https://t.me/link</code>\n\n"
-        "Send the button in the correct format:"
+        "Please forward or send the button data in the exact format shown above:"
     )
-    await query.message.edit_text(text, parse_mode=ParseMode.HTML)
-
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton("⬅️ Back", callback_data="fav_buttons"), InlineKeyboardButton("🏠 Menu", callback_data="start_menu")]
+    ])
+    await query.message.edit_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
 
 # ==========================================
 # 2️⃣ DEFAULT REACTIONS FEATURE
@@ -967,7 +963,12 @@ async def default_reactions_menu(client: Client, query: CallbackQuery):
     user_id = query.from_user.id
     current_reaction = USER_REACTIONS.get(user_id, "None ❌")
     
-    text = f"<b>🎭 Default Reactions</b>\n\nChannels par post hote hi bot automatically ye reaction de dega.\n\n<b>Current Reaction:</b> {current_reaction}\n\nNeeche se apna pasandida emoji choose karein:"
+    text = (
+        "<b>🎭 Default Reactions</b>\n\n"
+        "The bot will automatically attach this reaction to newly published posts.\n\n"
+        f"<b>Current Reaction:</b> {current_reaction}\n\n"
+        "Select your preferred default emoji below:"
+    )
     
     markup = InlineKeyboardMarkup([
         [InlineKeyboardButton("🔥", callback_data="set_react_🔥"), InlineKeyboardButton("👍", callback_data="set_react_👍"), InlineKeyboardButton("❤️", callback_data="set_react_❤️")],
@@ -990,13 +991,13 @@ async def save_default_reaction(client: Client, query: CallbackQuery):
     if emoji == "REMOVE":
         USER_REACTIONS.pop(user_id, None)
         try:
-            await query.answer("❌ Default reaction removed!", show_alert=True)
+            await query.answer("❌ Default reaction disabled.", show_alert=True)
         except:
             pass
     else:
         USER_REACTIONS[user_id] = emoji
         try:
-            await query.answer(f"✅ Default reaction set to {emoji}!", show_alert=True)
+            await query.answer(f"✅ Default reaction successfully set to {emoji}", show_alert=True)
         except:
             pass
         
