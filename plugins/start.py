@@ -1,6 +1,6 @@
 import asyncio
 from pyrogram import Client, filters
-from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery, Message
+from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery, Message, InputMediaPhoto
 from pyrogram.enums import ParseMode
 from pyrogram.errors import FloodWait, PeerIdInvalid, UserIsBlocked, InputUserDeactivated
 from config import OWNER_ID, START_PIC
@@ -89,16 +89,19 @@ def create_post_markup(notif=True, protect=False):
          InlineKeyboardButton("✖️ Close", callback_data="close")]
     ])
 
+# --- NON-ADMIN REJECTION ---
+@Client.on_message(filters.command("start") & filters.private & ~is_owner_or_admin)
+async def start_non_admin(client: Client, message: Message):
+    await message.reply_text("<b>❌ You are not authorized to use this bot.</b>", parse_mode=ParseMode.HTML)
+
 # --- COMMAND HANDLERS (ADMIN ONLY VIA `is_owner_or_admin`) ---
 @Client.on_message(filters.command("start") & filters.private & is_owner_or_admin)
 async def start_command(client: Client, message: Message):
-    # Database me user add karna
     await add_user(message.from_user.id)
-    
-    # Config wale START_PIC ke sath Channel Help ka text
+    welcome_text = CHANNEL_HELP_START.replace("{mention}", message.from_user.mention).replace("{mantion}", message.from_user.mention)
     await message.reply_photo(
         photo=START_PIC,
-        caption=CHANNEL_HELP_START,
+        caption=welcome_text,
         reply_markup=start_markup(),
         parse_mode=ParseMode.HTML
     )
@@ -117,7 +120,6 @@ async def process_broadcast(client: Client, message: Message, b_type: str, delet
     global BROADCAST_RUNNING
     BROADCAST_RUNNING = True
     
-    # 🎯 Fetch all users from your exact database structure
     users = await full_userbase() 
     total = len(users)
     success = 0
@@ -142,7 +144,6 @@ async def process_broadcast(client: Client, message: Message, b_type: str, delet
                 except: pass
                 
             if b_type == "delete" and delete_time > 0:
-                # Background auto-delete process
                 async def auto_delete(m, t):
                     await asyncio.sleep(t)
                     try: await m.delete()
@@ -162,7 +163,7 @@ async def process_broadcast(client: Client, message: Message, b_type: str, delet
             try: await status_msg.edit(f"<blockquote><i>🔄 Broadcasting... ({i+1}/{total})</i></blockquote>", parse_mode=ParseMode.HTML)
             except: pass
             
-        await asyncio.sleep(0.1) # Server safety delay
+        await asyncio.sleep(0.1) 
         
     BROADCAST_RUNNING = False
     await status_msg.edit(f"<blockquote><b>✅ Broadcast Completed!</b>\n\nTotal: {total}\nSuccess: {success}\nFailed: {failed}</blockquote>", parse_mode=ParseMode.HTML)
@@ -219,80 +220,57 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
         
     elif data in ["start_menu", "back_to_menu"]:
         user_mention = query.from_user.mention
+        welcome_text = CHANNEL_HELP_START.replace("{mantion}", user_mention).replace("{mention}", user_mention)
         
+        # Foolproof logic: Purana message delete karke naya image bhej do
+        # Isse media to text, text to media error hamesha ke liye solve ho jayega
         try:
-            from config import START_PIC
-            # Agar plugins.start se import fail ho, toh normal start se try karega
-            try:
-                from plugins.start import CHANNEL_HELP_START, start_markup
-            except ImportError:
-                from start import CHANNEL_HELP_START, start_markup
+            await query.message.delete()
+        except:
+            pass
             
-            # 🔥 STRING FORMAT CRASH FIX: .replace() use kiya taaki KeyError na aaye
-            welcome_text = CHANNEL_HELP_START.replace("{mantion}", user_mention).replace("{mention}", user_mention)
-            
-            try:
-                # Agar current message photo (media) hai
-                await query.message.edit_media(
-                    media=InputMediaPhoto(media=START_PIC, caption=welcome_text, parse_mode=ParseMode.HTML),
-                    reply_markup=start_markup()
-                )
-            except Exception:
-                # Agar message text-only tha (jaise settings ya my posts), toh purana delete karke naya image bhej dega
-                try: 
-                    await query.message.delete()
-                except: 
-                    pass
-                await client.send_photo(
-                    chat_id=query.message.chat.id, 
-                    photo=START_PIC, 
-                    caption=welcome_text, 
-                    reply_markup=start_markup(),
-                    parse_mode=ParseMode.HTML
-                )
-        except Exception as err:
-            await query.answer(f"Navigation Error: {err}", show_alert=True)
+        await client.send_photo(
+            chat_id=query.message.chat.id, 
+            photo=START_PIC, 
+            caption=welcome_text, 
+            reply_markup=start_markup(),
+            parse_mode=ParseMode.HTML
+        )
          
     elif data == "add_channel":
         bot = await client.get_me()
-        HELP_TEXT = "<b>📢 Add Channel</b>\n\nTo add this bot to your channel, click the button below and select your target channel."
+        HELP_TEXT_LOCAL = "<b>📢 Add Channel</b>\n\nTo add this bot to your channel, click the button below and select your target channel."
         markup = InlineKeyboardMarkup([
             [InlineKeyboardButton("➕ Add Bot to Channel", url=f"t.me/{bot.username}?startchannel=true")],
             [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"), InlineKeyboardButton("✖️ Close", callback_data="close")]
         ])
         try: 
-            await query.message.edit_caption(HELP_TEXT, reply_markup=markup, parse_mode=ParseMode.HTML)
+            await query.message.delete()
         except: 
-            await query.message.edit_text(HELP_TEXT, reply_markup=markup, parse_mode=ParseMode.HTML)
+            pass
+        await client.send_message(query.message.chat.id, text=HELP_TEXT_LOCAL, reply_markup=markup, parse_mode=ParseMode.HTML)
         
     elif data.startswith("help"):
-        HELP_TEXT = "<b>📚 Help & Guide</b>\n\nLearn how to configure and use the bot efficiently:\n\n1. Add bot to channel as admin.\n2. Use Create Post to send messages.\n3. Manage saved settings in Menu."
+        HELP_TEXT_LOCAL = "<b>📚 Help & Guide</b>\n\nLearn how to configure and use the bot efficiently:\n\n1. Add bot to channel as admin.\n2. Use Create Post to send messages.\n3. Manage saved settings in Menu."
         markup = InlineKeyboardMarkup([
             [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"), InlineKeyboardButton("✖️ Close", callback_data="close")]
         ])
         try: 
-            await query.message.edit_caption(HELP_TEXT, reply_markup=markup, parse_mode=ParseMode.HTML)
+            await query.message.delete()
         except: 
-            await query.message.edit_text(HELP_TEXT, reply_markup=markup, parse_mode=ParseMode.HTML)
+            pass
+        await client.send_message(query.message.chat.id, text=HELP_TEXT_LOCAL, reply_markup=markup, parse_mode=ParseMode.HTML)
 
     elif data == "create_post":
-        CREATE_POST_TEXT = "<b>📨 Create Post • Settings</b>\n\nChoose the settings for your post and press Next."
-        try:
-            from plugins.start import create_post_markup 
-        except ImportError:
-            from start import create_post_markup
-            
+        CREATE_POST_TEXT_LOCAL = "<b>📨 Create Post • Settings</b>\n\nChoose the settings for your post and press Next."
         try: 
-            await query.message.edit_caption(CREATE_POST_TEXT, reply_markup=create_post_markup(notif=True, protect=False), parse_mode=ParseMode.HTML)
+            await query.message.delete()
         except: 
-            await query.message.edit_text(CREATE_POST_TEXT, reply_markup=create_post_markup(notif=True, protect=False), parse_mode=ParseMode.HTML)
+            pass
+        await client.send_message(query.message.chat.id, text=CREATE_POST_TEXT_LOCAL, reply_markup=create_post_markup(notif=True, protect=False), parse_mode=ParseMode.HTML)
 
     elif data.startswith("cp_toggle_notif_"):
         current_state = data.split("_")[-1] == "True"
-        try:
-            from plugins.start import create_post_markup 
-        except ImportError:
-            from start import create_post_markup
         try: 
             await query.message.edit_reply_markup(create_post_markup(notif=not current_state, protect=False))
         except: 
@@ -300,10 +278,6 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
 
     elif data.startswith("cp_toggle_protect_"):
         current_state = data.split("_")[-1] == "True"
-        try:
-            from plugins.start import create_post_markup 
-        except ImportError:
-            from start import create_post_markup
         try: 
             await query.message.edit_reply_markup(create_post_markup(notif=True, protect=not current_state))
         except: 
@@ -319,9 +293,10 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
             [InlineKeyboardButton("⬅️ Back", callback_data="create_post"), InlineKeyboardButton("✖️ Close", callback_data="close")]
         ])
         try: 
-            await query.message.edit_caption(next_text, reply_markup=markup, parse_mode=ParseMode.HTML)
+            await query.message.delete()
         except: 
-            await query.message.edit_text(next_text, reply_markup=markup, parse_mode=ParseMode.HTML)
+            pass
+        await client.send_message(query.message.chat.id, text=next_text, reply_markup=markup, parse_mode=ParseMode.HTML)
 
     elif data == "settings":
         settings_text = "<b>⚙️ Configuration Settings</b>\n\nManage your favourite buttons and default channel reactions."
@@ -331,6 +306,8 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
             [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"), InlineKeyboardButton("✖️ Close", callback_data="close")]
         ])
         try: 
-            await query.message.edit_caption(settings_text, reply_markup=markup, parse_mode=ParseMode.HTML)
+            await query.message.delete()
         except: 
-            await query.message.edit_text(settings_text, reply_markup=markup, parse_mode=ParseMode.HTML)
+            pass
+        await client.send_message(query.message.chat.id, text=settings_text, reply_markup=markup, parse_mode=ParseMode.HTML)
+        
