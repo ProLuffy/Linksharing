@@ -18,6 +18,8 @@ CHANNEL_CACHE = {}
 POST_STATE = {}
 SAVED_POSTS = {}
 DUMP_DATA = {} 
+USER_FAV_BUTTONS = {}
+USER_REACTIONS = {}
 
 # ==========================================
 # 1️⃣ CHANNEL MANAGEMENT SYSTEM & LOGGING
@@ -874,3 +876,94 @@ async def execute_repost_loop(client: Client, query: CallbackQuery):
     final_text = f"<blockquote><b>✅ Reposting Completed!</b>\n\nTotal Sent: {success}\nFailed: {failed}</blockquote>"
     await query.message.edit_text(final_text, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏠 Menu", callback_data="start_menu")]]), parse_mode=ParseMode.HTML)
     
+# --- HOME & BACK GENERAL HANDLERS ---
+@Client.on_callback_query(filters.regex("^(start_menu|close)$"))
+async def general_navigation(client: Client, query: CallbackQuery):
+    try: await query.answer() 
+    except: pass
+    
+    data = query.data
+    if data == "close":
+        await query.message.delete()
+    elif data == "start_menu":
+        user_mention = query.from_user.mention
+        from config import START_PIC
+        from start import CHANNEL_HELP_START, start_markup # Apne import ke hisab se adjust kar lena
+        try:
+            await query.message.edit_media(
+                media=InputMediaPhoto(media=START_PIC, caption=CHANNEL_HELP_START.format(mantion=user_mention)),
+                reply_markup=start_markup()
+            )
+        except:
+            await query.message.delete()
+            await client.send_photo(query.message.chat.id, photo=START_PIC, caption=CHANNEL_HELP_START.format(mantion=user_mention), reply_markup=start_markup())
+
+
+# ==========================================
+# 1️⃣ FAVOURITE BUTTONS FEATURE
+# ==========================================
+@Client.on_callback_query(filters.regex("^fav_buttons$"))
+async def favourite_buttons_menu(client: Client, query: CallbackQuery):
+    try: await query.answer() except: pass
+    user_id = query.from_user.id
+    favs = USER_FAV_BUTTONS.get(user_id, [])
+    
+    text = "<b>⭐ Favourite Buttons Manager</b>\n\nYahan aap apne regular buttons save kar sakte hain taaki post banate waqt ek click me add ho sakein.\n\n"
+    if favs:
+        text += "<b>Saved Buttons:</b>\n"
+        for i, btn in enumerate(favs, 1):
+            text += f"{i}. {btn['name']} - <code>{btn['url']}</code>\n"
+    else:
+        text += "<i>No favourite buttons saved yet.</i>"
+        
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton("➕ Add New Button", callback_data="add_fav_btn")],
+        [InlineKeyboardButton("🗑 Clear All", callback_data="clear_fav_btn")] if favs else [],
+        [InlineKeyboardButton("⬅️ Back", callback_data="settings"), InlineKeyboardButton("🏠 Menu", callback_data="start_menu")]
+    ])
+    await query.message.edit_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+
+@Client.on_callback_query(filters.regex("^add_fav_btn$"))
+async def ask_fav_button_input(client: Client, query: CallbackQuery):
+    try: await query.answer() except: pass
+    user_id = query.from_user.id
+    POST_STATE[user_id] = {"state": "WAITING_FOR_FAV_INPUT"}
+    
+    text = "<b>➕ Add Favourite Button</b>\n\nSend the button in this format:\n<code>Button Name - https://t.me/...</code>"
+    await query.message.edit_text(text, parse_mode=ParseMode.HTML)
+
+
+# ==========================================
+# 2️⃣ DEFAULT REACTIONS FEATURE
+# ==========================================
+@Client.on_callback_query(filters.regex("^def_reactions$"))
+async def default_reactions_menu(client: Client, query: CallbackQuery):
+    try: await query.answer() except: pass
+    user_id = query.from_user.id
+    current_reaction = USER_REACTIONS.get(user_id, "None ❌")
+    
+    text = f"<b>🎭 Default Reactions</b>\n\nChannels par post hote hi bot automatically ye reaction de dega.\n\n<b>Current Reaction:</b> {current_reaction}\n\nNeeche se apna pasandida emoji choose karein:"
+    
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton("🔥", callback_data="set_react_🔥"), InlineKeyboardButton("👍", callback_data="set_react_👍"), InlineKeyboardButton("❤️", callback_data="set_react_❤️")],
+        [InlineKeyboardButton("🎉", callback_data="set_react_🎉"), InlineKeyboardButton("⚡", callback_data="set_react_⚡"), InlineKeyboardButton("😎", callback_data="set_react_😎")],
+        [InlineKeyboardButton("❌ Remove Reaction", callback_data="set_react_REMOVE")],
+        [InlineKeyboardButton("⬅️ Back", callback_data="settings"), InlineKeyboardButton("🏠 Menu", callback_data="start_menu")]
+    ])
+    await query.message.edit_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+
+@Client.on_callback_query(filters.regex("^set_react_"))
+async def save_default_reaction(client: Client, query: CallbackQuery):
+    try: await query.answer() except: pass
+    user_id = query.from_user.id
+    emoji = query.data.split("_")[2]
+    
+    if emoji == "REMOVE":
+        USER_REACTIONS.pop(user_id, None)
+        await query.answer("❌ Default reaction removed!", show_alert=True)
+    else:
+        USER_REACTIONS[user_id] = emoji
+        await query.answer(f"✅ Default reaction set to {emoji}!", show_alert=True)
+        
+    # Menu wapas reload karo
+    await default_reactions_menu(client, query)
