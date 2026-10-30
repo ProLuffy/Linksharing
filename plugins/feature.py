@@ -912,7 +912,11 @@ async def general_navigation(client: Client, query: CallbackQuery):
 # ==========================================
 @Client.on_callback_query(filters.regex("^fav_buttons$"))
 async def favourite_buttons_menu(client: Client, query: CallbackQuery):
-    try: await query.answer() except: pass
+    try:
+        await query.answer()
+    except:
+        pass
+        
     user_id = query.from_user.id
     favs = USER_FAV_BUTTONS.get(user_id, [])
     
