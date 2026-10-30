@@ -16,7 +16,8 @@ from config import DATABASE_CHANNEL
 # --- MEMORY STORES ---
 CHANNEL_CACHE = {}
 POST_STATE = {}
-SAVED_POSTS = {} # Resend feature ke liye posts yahan save hongi
+SAVED_POSTS = {}
+DUMP_DATA = {} 
 
 # ==========================================
 # 1️⃣ CHANNEL MANAGEMENT SYSTEM & LOGGING
@@ -669,8 +670,39 @@ async def execute_final_post(client: Client, query: CallbackQuery):
             await msg_to_send.copy(chat_id=ch_id, reply_markup=buttons, disable_notification=not notif, protect_content=protect)
             if mode == "multi": success_links.append(f"<a href='{ch_link}'>{ch_title}</a>")
             success += 1
-        except FloodWait as e: await asyncio.sleep(e.value + 1)
-        except Exception: failed += 1
+            
+            # 🔥 DUMP CHANNEL BACKUP & STATS SAVING LOGIC
+            try:
+                dump_msg = await msg_to_send.copy(chat_id=DATABASE_CHANNEL, reply_markup=buttons)
+                
+                is_photo = 1 if msg_to_send.photo else 0
+                is_video = 1 if msg_to_send.video else 0
+                is_gif = 1 if msg_to_send.animation else 0
+                is_text = 1 if (msg_to_send.text and not msg_to_send.media) else 0
+                
+                if ch_id not in DUMP_DATA:
+                    DUMP_DATA[ch_id] = {"total": 0, "text": 0, "photo": 0, "video": 0, "gif": 0, "dump_ids": []}
+                    
+                DUMP_DATA[ch_id]["total"] += 1
+                DUMP_DATA[ch_id]["text"] += is_text
+                DUMP_DATA[ch_id]["photo"] += is_photo
+                DUMP_DATA[ch_id]["video"] += is_video
+                DUMP_DATA[ch_id]["gif"] += is_gif
+                DUMP_DATA[ch_id]["dump_ids"].append(dump_msg.id)
+            except Exception as e:
+                print(f"Dump save failed: {e}")
+            # 🔥 END DUMP LOGIC
+            
+        except FloodWait as e: 
+            await asyncio.sleep(e.value + 1)
+            try:
+                await msg_to_send.copy(chat_id=ch_id, reply_markup=buttons, disable_notification=not notif, protect_content=protect)
+                success += 1
+            except:
+                failed += 1
+        except Exception: 
+            failed += 1
+            
         await asyncio.sleep(0.5) 
             
     del POST_STATE[user_id]
@@ -695,7 +727,7 @@ async def execute_final_post(client: Client, query: CallbackQuery):
     ])
     
     await query.message.edit_text(final_text, reply_markup=resend_markup, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
-
+    
 
 # ==========================================
 # 5️⃣ RESEND, EDIT & DEEP LINK SYSTEM
@@ -756,3 +788,89 @@ async def edit_saved_post(client: Client, query: CallbackQuery):
     }
     await query.message.delete()
     await show_preview(client, user_id, query.message.chat.id)
+
+
+@Client.on_callback_query(filters.regex("^my_posts$"))
+async def my_posts_menu(client: Client, query: CallbackQuery):
+    channels = await get_channels()
+    if not channels:
+        return await query.answer("❌ Koi channel connected nahi hai!", show_alert=True)
+        
+    markup = []
+    for ch_id in channels:
+        title = CHANNEL_CACHE.get(ch_id, f"ID: {ch_id}")
+        markup.append([InlineKeyboardButton(title, callback_data=f"ch_stats_{ch_id}")])
+        
+    markup.append([InlineKeyboardButton("⬅️ Back", callback_data="start_menu")])
+    await query.message.edit_text("<blockquote><b>🗂 My Posts Tracker</b>\n\nSelect a channel to view its stats and repost backup:</blockquote>", reply_markup=InlineKeyboardMarkup(markup), parse_mode=ParseMode.HTML)
+
+@Client.on_callback_query(filters.regex("^ch_stats_"))
+async def channel_stats_menu(client: Client, query: CallbackQuery):
+    ch_id = int(query.data.split("_")[2])
+    title = CHANNEL_CACHE.get(ch_id, str(ch_id))
+    
+    stats = DUMP_DATA.get(ch_id, {"total": 0, "text": 0, "photo": 0, "video": 0, "gif": 0, "dump_ids": []})
+    
+    text = f"<blockquote><b>📊 Stats for {title}</b>\n\n"
+    text += f"📝 Text Msgs: {stats['text']}\n"
+    text += f"🖼 Photos: {stats['photo']}\n"
+    text += f"🎥 Videos: {stats['video']}\n"
+    text += f"🎆 GIFs: {stats['gif']}\n\n"
+    text += f"<b>Total Posts Backup: {stats['total']}</b></blockquote>"
+    
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton("🔄 Repost Data to New Channel", callback_data=f"repost_sel_{ch_id}")],
+        [InlineKeyboardButton("⬅️ Back", callback_data="my_posts")]
+    ])
+    await query.message.edit_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+
+@Client.on_callback_query(filters.regex("^repost_sel_"))
+async def select_repost_target(client: Client, query: CallbackQuery):
+    from_ch_id = int(query.data.split("_")[2])
+    channels = await get_channels()
+    
+    markup = []
+    for ch_id in channels:
+        if ch_id != from_ch_id: # Khud usi channel me wapas list na kare
+            title = CHANNEL_CACHE.get(ch_id, f"ID: {ch_id}")
+            markup.append([InlineKeyboardButton(f"Send to: {title}", callback_data=f"do_repost_{from_ch_id}_{ch_id}")])
+            
+    markup.append([InlineKeyboardButton("⬅️ Back", callback_data=f"ch_stats_{from_ch_id}")])
+    await query.message.edit_text("<blockquote><b>🔄 Select Destination Channel</b>\nKonsi nayi channel me poora backup bhej du?</blockquote>", reply_markup=InlineKeyboardMarkup(markup), parse_mode=ParseMode.HTML)
+
+@Client.on_callback_query(filters.regex("^do_repost_"))
+async def execute_repost_loop(client: Client, query: CallbackQuery):
+    data = query.data.split("_")
+    from_ch_id = int(data[2])
+    to_ch_id = int(data[3])
+    
+    stats = DUMP_DATA.get(from_ch_id)
+    if not stats or not stats["dump_ids"]:
+        return await query.answer("❌ Is channel ka koi backup nahi mila!", show_alert=True)
+        
+    await query.message.edit_text("<blockquote><b>🔄 Reposting Started...</b>\n<i>Please wait, FloodWait safety active hai. Bot crash nahi hoga.</i></blockquote>", parse_mode=ParseMode.HTML)
+    
+    success = 0
+    failed = 0
+    
+    for msg_id in stats["dump_ids"]:
+        try:
+            # DATABASE_CHANNEL (dump) se nayi channel me copy kar raha hai
+            await client.copy_message(chat_id=to_ch_id, from_chat_id=DATABASE_CHANNEL, message_id=msg_id)
+            success += 1
+        except FloodWait as e:
+            # Floodwait handle karega aur utne seconds ruke ga[span_2](start_span)[span_2](end_span)
+            await asyncio.sleep(e.value + 1)
+            try:
+                await client.copy_message(chat_id=to_ch_id, from_chat_id=DATABASE_CHANNEL, message_id=msg_id)
+                success += 1
+            except:
+                failed += 1
+        except Exception:
+            failed += 1
+            
+        await asyncio.sleep(1) # Safe server limits ke liye 1 sec ka normal delay
+        
+    final_text = f"<blockquote><b>✅ Reposting Completed!</b>\n\nTotal Sent: {success}\nFailed: {failed}</blockquote>"
+    await query.message.edit_text(final_text, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏠 Menu", callback_data="start_menu")]]), parse_mode=ParseMode.HTML)
+    
