@@ -202,37 +202,32 @@ async def cancel_broadcast(client: Client, message: Message):
     await message.reply("<blockquote><b>🛑 Broadcast cancellation initiated. It will stop in a few seconds.</b></blockquote>", parse_mode=ParseMode.HTML)
 
 # --- CALLBACK QUERIES (NAVIGATION) ---
-# Yahan filters.regex lagaya hai taaki ye sirf start.py ke buttons catch kare aur baaki feature.py ke liye chhod de
-@Client.on_callback_query(filters.regex("^(close|start_menu|help_menu|add_channel|create_post|cp_toggle_notif_.*|cp_toggle_protect_.*|cp_next|settings)$"))
-async def callback_handler(client: Client, query: CallbackQuery):
-    # Check Admin via your DB
-    user_id = query.from_user.id
-    if user_id != OWNER_ID and not await is_admin(user_id):
-        return await query.answer("You are not an Admin!", show_alert=True)
-        
+@Client.on_callback_query(filters.regex("^(start_menu|close|back_to_menu|settings)$"))
+async def global_navigation_handler(client: Client, query: CallbackQuery):
+    try: await query.answer() 
+    except: pass
+    
     data = query.data
-    bot = await client.get_me()
-
+    user_id = query.from_user.id
+    
     if data == "close":
-        await query.message.delete()
-
-    elif data == "start_menu":
+        try: await query.message.delete()
+        except: pass
+        
+    elif data in ["start_menu", "back_to_menu"]:
         user_mention = query.from_user.mention
-        await query.message.edit_media(
-            media=InputMediaPhoto(
-                media=START_PIC, 
-                caption=CHANNEL_HELP_START.format(mantion=user_mention)
-            ),
-            reply_markup=start_markup()
-        )
-
-    elif data == "help_menu":
-        markup = InlineKeyboardMarkup([
-            [InlineKeyboardButton("➕ Add Channel", callback_data="add_channel")],
-            [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"), InlineKeyboardButton("✖️ Close", callback_data="close")]
-        ])
-        # Removing image for text-only help menu
-        await query.message.edit_caption(HELP_TEXT.format(bot_username=bot.username), reply_markup=markup)
+        from config import START_PIC
+        from start import CHANNEL_HELP_START, start_markup
+        try:
+            await query.message.edit_media(
+                media=InputMediaPhoto(media=START_PIC, caption=CHANNEL_HELP_START.format(mantion=user_mention)),
+                reply_markup=start_markup()
+            )
+        except:
+            try: await query.message.delete()
+            except: pass
+            await client.send_photo(query.message.chat.id, photo=START_PIC, caption=CHANNEL_HELP_START.format(mantion=user_mention), reply_markup=start_markup())
+         
 
     elif data == "add_channel":
         markup = InlineKeyboardMarkup([
