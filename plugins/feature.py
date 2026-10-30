@@ -193,8 +193,8 @@ async def catch_post_content(client: Client, message: Message):
         try:
             if state == "LIVE_WAIT_CAP":
                 new_cap = message.text or message.caption or ""
-                await client.edit_message_caption(chat_id, msg_id, caption=new_cap)
-                await message.reply("<blockquote><b>✅ Caption updated successfully in the channel.</b></blockquote>", parse_mode=ParseMode.HTML)
+                await client.edit_message_caption(chat_id, msg_id, caption=new_cap, parse_mode=ParseMode.HTML)
+                await message.reply("<blockquote><b>✅ Caption updated successfully in the channel. دونs</b></blockquote>", parse_mode=ParseMode.HTML)
                 
             elif state == "LIVE_WAIT_BTN":
                 if message.text.lower() == "skip":
@@ -222,15 +222,23 @@ async def catch_post_content(client: Client, message: Message):
                 
             elif state == "LIVE_WAIT_MEDIA":
                 from pyrogram.types import InputMediaPhoto, InputMediaVideo, InputMediaAnimation, InputMediaDocument
+                
+                # Pehle purane message ki details nikal lo taaki caption/media loss na ho
+                old_msg = await client.get_messages(chat_id, msg_id)
+                existing_caption = old_msg.caption or old_msg.text or ""
+                
+                # Agar user ne naye media ke sath caption diya hai toh wo use karo, nahi toh purana rakho
+                final_caption = message.caption or existing_caption
+                
                 media = None
-                if message.photo: media = InputMediaPhoto(message.photo.file_id, caption=message.caption or "")
-                elif message.video: media = InputMediaVideo(message.video.file_id, caption=message.caption or "")
-                elif message.animation: media = InputMediaAnimation(message.animation.file_id, caption=message.caption or "")
-                elif message.document: media = InputMediaDocument(message.document.file_id, caption=message.caption or "")
+                if message.photo: media = InputMediaPhoto(message.photo.file_id, caption=final_caption, parse_mode=ParseMode.HTML)
+                elif message.video: media = InputMediaVideo(message.video.file_id, caption=final_caption, parse_mode=ParseMode.HTML)
+                elif message.animation: media = InputMediaAnimation(message.animation.file_id, caption=final_caption, parse_mode=ParseMode.HTML)
+                elif message.document: media = InputMediaDocument(message.document.file_id, caption=final_caption, parse_mode=ParseMode.HTML)
                 
                 if media:
                     await client.edit_message_media(chat_id, msg_id, media=media)
-                    await message.reply("<blockquote><b>✅ Media updated successfully in the channel.</b></blockquote>", parse_mode=ParseMode.HTML)
+                    await message.reply("<blockquote><b>✅ Media & Caption updated successfully!</b></blockquote>", parse_mode=ParseMode.HTML)
                 else:
                     await message.reply("❌ Unsupported media type.")
                     
