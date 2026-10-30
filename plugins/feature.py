@@ -937,11 +937,20 @@ async def favourite_buttons_menu(client: Client, query: CallbackQuery):
 
 @Client.on_callback_query(filters.regex("^add_fav_btn$"))
 async def ask_fav_button_input(client: Client, query: CallbackQuery):
-    try: await query.answer() except: pass
+    try:
+        await query.answer()
+    except:
+        pass
+        
     user_id = query.from_user.id
     POST_STATE[user_id] = {"state": "WAITING_FOR_FAV_INPUT"}
     
-    text = "<b>➕ Add Favourite Button</b>\n\nSend the button in this format:\n<code>Button Name - https://t.me/...</code>"
+    text = (
+        "<b>➕ Add Favourite Button</b>\n\n"
+        "<b>Example Format:</b>\n"
+        "<code>Button Name - https://t.me/link</code>\n\n"
+        "Send the button in the correct format:"
+    )
     await query.message.edit_text(text, parse_mode=ParseMode.HTML)
 
 
@@ -950,7 +959,11 @@ async def ask_fav_button_input(client: Client, query: CallbackQuery):
 # ==========================================
 @Client.on_callback_query(filters.regex("^def_reactions$"))
 async def default_reactions_menu(client: Client, query: CallbackQuery):
-    try: await query.answer() except: pass
+    try:
+        await query.answer()
+    except:
+        pass
+        
     user_id = query.from_user.id
     current_reaction = USER_REACTIONS.get(user_id, "None ❌")
     
@@ -966,16 +979,26 @@ async def default_reactions_menu(client: Client, query: CallbackQuery):
 
 @Client.on_callback_query(filters.regex("^set_react_"))
 async def save_default_reaction(client: Client, query: CallbackQuery):
-    try: await query.answer() except: pass
+    try:
+        await query.answer()
+    except:
+        pass
+        
     user_id = query.from_user.id
     emoji = query.data.split("_")[2]
     
     if emoji == "REMOVE":
         USER_REACTIONS.pop(user_id, None)
-        await query.answer("❌ Default reaction removed!", show_alert=True)
+        try:
+            await query.answer("❌ Default reaction removed!", show_alert=True)
+        except:
+            pass
     else:
         USER_REACTIONS[user_id] = emoji
-        await query.answer(f"✅ Default reaction set to {emoji}!", show_alert=True)
+        try:
+            await query.answer(f"✅ Default reaction set to {emoji}!", show_alert=True)
+        except:
+            pass
         
-    # Menu wapas reload karo
     await default_reactions_menu(client, query)
+    
