@@ -140,20 +140,25 @@ async def go_to_message_step(client: Client, query: CallbackQuery):
     try: await query.message.edit_caption(text, parse_mode=ParseMode.HTML)
     except: await query.message.edit_text(text, parse_mode=ParseMode.HTML)
 
-def preview_markup(mode: str):
-    nav_button = [InlineKeyboardButton("➡️ Next (Choose Channel)", callback_data="ch_list_single")] if mode == "single" else [InlineKeyboardButton("📚 Next (Choose Channels)", callback_data="ch_list_multi")]
-    return InlineKeyboardMarkup([
-        nav_button,
-        [InlineKeyboardButton("🕒 Schedule Post", callback_data="schedule_post"), InlineKeyboardButton("📌 Pin Post", callback_data="pin_post")],
-        [InlineKeyboardButton("⚙️ Change Button", callback_data="edit_button")],
-        [InlineKeyboardButton("📝 Change Caption", callback_data="edit_caption"), InlineKeyboardButton("🖼 Change Media", callback_data="edit_media")],
-        [InlineKeyboardButton("⬅️ Back", callback_data="show_preview"), InlineKeyboardButton("🏠 Menu", callback_data="start_menu")]
-    ])
+# ==========================================
+# PREVIEW HELPER FUNCTION (ISKO UPAR RAKHNA HAI)
+# ==========================================
+async def show_preview(client, user_id, chat_id):
+    post_data = POST_STATE[user_id]
+    await post_data["message_obj"].copy(chat_id, reply_markup=post_data.get("buttons"))
+    await client.send_message(
+        chat_id, 
+        "<blockquote><b>👀 Post Preview Ready!</b>\nWhat do you want to do next?</blockquote>", 
+        reply_markup=preview_markup(post_data["mode"]), 
+        parse_mode=ParseMode.HTML
+    )
 
 
+# ==========================================
+# MAIN MESSAGE CATCHER (DRAFT + LIVE EDIT)
+# ==========================================
 @Client.on_message(filters.private & is_owner_or_admin, group=-1)
 async def catch_post_content(client: Client, message: Message):
-    # Commands ko ignore karne ke liye taaki /start clash na ho
     if message.text and message.text.startswith("/"):
         return 
         
@@ -163,7 +168,65 @@ async def catch_post_content(client: Client, message: Message):
     if state and state.startswith("WAITING_FOR_TIME_"): 
         return 
 
-    # --- 1. CREATE POST FLOW ---
+    # --- 1. LIVE CHANNEL EDIT FLOW (JAB NAYA DATA AAYE) ---
+    if state in ["LIVE_WAIT_CAP", "LIVE_WAIT_BTN", "LIVE_WAIT_MEDIA"]:
+        chat_id = POST_STATE[user_id].get("live_chat_id")
+        msg_id = POST_STATE[user_id].get("live_msg_id")
+        
+        if not chat_id or not msg_id:
+            return await message.reply("❌ Live edit session expired!")
+            
+        try:
+            if state == "LIVE_WAIT_CAP":
+                new_cap = message.text or message.caption or ""
+                await client.edit_message_caption(chat_id, msg_id, caption=new_cap)
+                await message.reply("<blockquote><b>✅ Caption updated successfully in the channel.</b></blockquote>", parse_mode=ParseMode.HTML)
+                
+            elif state == "LIVE_WAIT_BTN":
+                if message.text.lower() == "skip":
+                    parsed_buttons = None
+                else:
+                    buttons = []
+                    for row in message.text.split('\n'):
+                        row_buttons = []
+                        for btn in row.split('&&'):
+                            name, link = btn.split('-', 1)
+                            name = name.strip(); link = link.strip()
+                            btn_style = None
+                            
+                            if name.lower().startswith("#g "): btn_style = ButtonStyle.SUCCESS; name = name[3:].strip()
+                            elif name.lower().startswith("#r "): btn_style = ButtonStyle.DANGER; name = name[3:].strip()
+                            elif name.lower().startswith("#b "): btn_style = ButtonStyle.PRIMARY; name = name[3:].strip()
+                            
+                            if btn_style: row_buttons.append(InlineKeyboardButton(name, url=link, style=btn_style))
+                            else: row_buttons.append(InlineKeyboardButton(name, url=link))
+                        buttons.append(row_buttons)
+                    parsed_buttons = InlineKeyboardMarkup(buttons)
+                    
+                await client.edit_message_reply_markup(chat_id, msg_id, reply_markup=parsed_buttons)
+                await message.reply("<blockquote><b>✅ Buttons updated successfully in the channel.</b></blockquote>", parse_mode=ParseMode.HTML)
+                
+            elif state == "LIVE_WAIT_MEDIA":
+                from pyrogram.types import InputMediaPhoto, InputMediaVideo, InputMediaAnimation, InputMediaDocument
+                media = None
+                if message.photo: media = InputMediaPhoto(message.photo.file_id, caption=message.caption or "")
+                elif message.video: media = InputMediaVideo(message.video.file_id, caption=message.caption or "")
+                elif message.animation: media = InputMediaAnimation(message.animation.file_id, caption=message.caption or "")
+                elif message.document: media = InputMediaDocument(message.document.file_id, caption=message.caption or "")
+                
+                if media:
+                    await client.edit_message_media(chat_id, msg_id, media=media)
+                    await message.reply("<blockquote><b>✅ Media updated successfully in the channel.</b></blockquote>", parse_mode=ParseMode.HTML)
+                else:
+                    await message.reply("❌ Unsupported media type.")
+                    
+        except Exception as e:
+            await message.reply(f"<blockquote><b>❌ Error:</b> {e}</blockquote>", parse_mode=ParseMode.HTML)
+            
+        POST_STATE[user_id]["state"] = "IDLE_POST" 
+        return message.stop_propagation()
+
+    # --- 2. CREATE POST FLOW ---
     if state == "WAITING_FOR_MESSAGE":
         POST_STATE[user_id]["message_obj"] = message
         POST_STATE[user_id]["state"] = "WAITING_FOR_BUTTONS"
@@ -171,7 +234,7 @@ async def catch_post_content(client: Client, message: Message):
         await message.reply(button_text, parse_mode=ParseMode.HTML)
         message.stop_propagation()
 
-    # --- 2. EDIT MEDIA / CAPTION FLOW (Draft Edit) ---
+    # --- 3. EDIT MEDIA / CAPTION FLOW (Draft Edit) ---
     elif state in ["EDIT_MEDIA", "EDIT_CAPTION"]:
         POST_STATE[user_id]["pending_change"] = message
         POST_STATE[user_id]["state"] = f"CONFIRM_{state}"
@@ -181,7 +244,7 @@ async def catch_post_content(client: Client, message: Message):
         await message.reply("<blockquote><b>Do you confirm the changes?</b></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
         message.stop_propagation()
 
-    # --- 3. BUTTONS PARSING (CREATE OR DRAFT EDIT) ---
+    # --- 4. BUTTONS PARSING (CREATE OR DRAFT EDIT) ---
     elif state in ["WAITING_FOR_BUTTONS", "EDIT_BUTTON"]:
         if not message.text:
             return await message.reply("<blockquote><b>❌ Please send text for buttons or type 'skip'.</b></blockquote>", parse_mode=ParseMode.HTML)
@@ -195,19 +258,15 @@ async def catch_post_content(client: Client, message: Message):
                     row_buttons = []
                     for btn in row.split('&&'):
                         name, link = btn.split('-', 1)
-                        name = name.strip()
-                        link = link.strip()
+                        name = name.strip(); link = link.strip()
                         btn_style = None
                         
-                        # Kurigram Colored Buttons Logic
                         if name.lower().startswith("#g "): btn_style = ButtonStyle.SUCCESS; name = name[3:].strip()
                         elif name.lower().startswith("#r "): btn_style = ButtonStyle.DANGER; name = name[3:].strip()
                         elif name.lower().startswith("#b "): btn_style = ButtonStyle.PRIMARY; name = name[3:].strip()
                         
-                        if btn_style: 
-                            row_buttons.append(InlineKeyboardButton(name, url=link, style=btn_style))
-                        else: 
-                            row_buttons.append(InlineKeyboardButton(name, url=link))
+                        if btn_style: row_buttons.append(InlineKeyboardButton(name, url=link, style=btn_style))
+                        else: row_buttons.append(InlineKeyboardButton(name, url=link))
                     buttons.append(row_buttons)
                 parsed_buttons = InlineKeyboardMarkup(buttons)
             except Exception:
@@ -226,9 +285,8 @@ async def catch_post_content(client: Client, message: Message):
             await show_preview(client, user_id, message.chat.id)
         message.stop_propagation()
 
-    # --- 4. POST IDENTIFIED / LIVE EDIT FEATURE (Agar bot khali baitha ho ya forward aaye) ---
+    # --- 5. POST IDENTIFIED / LIVE EDIT IDENTIFICATION ---
     else:
-        # Channel se forward aayi post ka asli ID pakadne ke liye
         live_chat_id = message.forward_from_chat.id if message.forward_from_chat else None
         live_msg_id = message.forward_from_message_id if message.forward_from_message_id else None
 
@@ -237,17 +295,21 @@ async def catch_post_content(client: Client, message: Message):
             "mode": "single", 
             "message_obj": message, 
             "live_chat_id": live_chat_id,
-            "live_msg_id": live_msg_id
+            "live_msg_id": live_msg_id,
+            "buttons": message.reply_markup if message.reply_markup else None
         }
         
-        text = "<blockquote><b>📨 Select what you want to edit</b></blockquote>"
         if live_chat_id:
-            # Private channel link format bananey ke liye
             chat_id_str = str(live_chat_id).replace('-100', '')
             text = f"<blockquote><b>📨 Select what you want to edit</b>\n\n<b>Message link:</b> https://t.me/c/{chat_id_str}/{live_msg_id}</blockquote>"
+            from plugins.start import live_edit_markup
+            await message.reply(text, reply_markup=live_edit_markup(), parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+        else:
+            markup = InlineKeyboardMarkup([[InlineKeyboardButton("✍️ Edit post", callback_data="edit_identified_post")]])
+            await message.reply("<blockquote><b>📨 Post identified</b></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
             
-        await message.reply(text, reply_markup=live_edit_markup(), parse_mode=ParseMode.HTML, disable_web_page_preview=True)
         message.stop_propagation()
+
 
 
 @Client.on_callback_query(filters.regex("^(edit_button|edit_caption|edit_media|show_preview|edit_identified_post|confirm_edit_yes|confirm_edit_no|live_edit_.*|live_rm_.*)$"))
