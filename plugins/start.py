@@ -12,7 +12,7 @@ BROADCAST_RUNNING = False
 
 # --- TEXTS (Channel Help UI) ---
 CHANNEL_HELP_START = """
-👋🏻 Welcome {mantion} to Channel Help!
+👋🏻 Welcome {mention} to Channel Help!
 
 • Send posts with buttons simultaneously in multiple channels
 • Welcome new subscribers
@@ -202,13 +202,14 @@ async def cancel_broadcast(client: Client, message: Message):
     await message.reply("<blockquote><b>🛑 Broadcast cancellation initiated. It will stop in a few seconds.</b></blockquote>", parse_mode=ParseMode.HTML)
 
 # --- CALLBACK QUERIES (NAVIGATION) ---
-@Client.on_callback_query(filters.regex("^(start_menu|close|back_to_menu|settings)$"))
+@Client.on_callback_query(filters.regex("^(start_menu|close|back_to_menu|settings|add_channel|help_guide|create_post|cp_next|cp_toggle_notif_.*|cp_toggle_protect_.*)$"))
 async def global_navigation_handler(client: Client, query: CallbackQuery):
-    try: await query.answer() 
-    except: pass
+    try:
+        await query.answer() 
+    except:
+        pass
     
     data = query.data
-    user_id = query.from_user.id
     
     if data == "close":
         try: await query.message.delete()
@@ -220,7 +221,7 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
         from start import CHANNEL_HELP_START, start_markup
         try:
             await query.message.edit_media(
-                media=InputMediaPhoto(media=START_PIC, caption=CHANNEL_HELP_START.format(mantion=user_mention)),
+                media=InputMediaPhoto(media=START_PIC, caption=CHANNEL_HELP_START.format(mantion=user_mention), parse_mode=ParseMode.HTML),
                 reply_markup=start_markup()
             )
         except:
@@ -228,39 +229,54 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
             except: pass
             await client.send_photo(query.message.chat.id, photo=START_PIC, caption=CHANNEL_HELP_START.format(mantion=user_mention), reply_markup=start_markup())
          
-
     elif data == "add_channel":
+        bot = await client.get_me()
+        HELP_TEXT = "<b>📢 Add Channel</b>\n\nTo add this bot to your channel, click the button below and select your target channel."
         markup = InlineKeyboardMarkup([
             [InlineKeyboardButton("➕ Add Bot to Channel", url=f"t.me/{bot.username}?startchannel=true")],
             [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"), InlineKeyboardButton("✖️ Close", callback_data="close")]
         ])
-        await query.message.edit_caption(HELP_TEXT.format(bot_username=bot.username), reply_markup=markup)
+        try: await query.message.edit_caption(HELP_TEXT, reply_markup=markup, parse_mode=ParseMode.HTML)
+        except: await query.message.edit_text(HELP_TEXT, reply_markup=markup, parse_mode=ParseMode.HTML)
+        
+    elif data == "help_guide":
+        HELP_TEXT = "<b>📚 Help & Guide</b>\n\nLearn how to configure and use the bot efficiently..."
+        markup = InlineKeyboardMarkup([
+            [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"), InlineKeyboardButton("✖️ Close", callback_data="close")]
+        ])
+        try: await query.message.edit_caption(HELP_TEXT, reply_markup=markup, parse_mode=ParseMode.HTML)
+        except: await query.message.edit_text(HELP_TEXT, reply_markup=markup, parse_mode=ParseMode.HTML)
 
     elif data == "create_post":
-        await query.message.edit_caption(CREATE_POST_TEXT, reply_markup=create_post_markup(notif=True, protect=False))
+        CREATE_POST_TEXT = "<b>📝 Create Post</b>\n\nConfigure your post broadcasting settings below:"
+        try: await query.message.edit_caption(CREATE_POST_TEXT, reply_markup=create_post_markup(notif=True, protect=False), parse_mode=ParseMode.HTML)
+        except: await query.message.edit_text(CREATE_POST_TEXT, reply_markup=create_post_markup(notif=True, protect=False), parse_mode=ParseMode.HTML)
 
     elif data.startswith("cp_toggle_notif_"):
         current_state = data.split("_")[-1] == "True"
-        await query.message.edit_reply_markup(create_post_markup(notif=not current_state, protect=True)) 
+        try: await query.message.edit_reply_markup(create_post_markup(notif=not current_state, protect=False))
+        except: pass
 
     elif data.startswith("cp_toggle_protect_"):
         current_state = data.split("_")[-1] == "True"
-        await query.message.edit_reply_markup(create_post_markup(notif=True, protect=not current_state)) 
+        try: await query.message.edit_reply_markup(create_post_markup(notif=True, protect=not current_state))
+        except: pass
 
     elif data == "cp_next":
-        next_text = """
-<b>Send the post message or media</b>
-Allowed media: photos, videos, albums, files, stickers, GIFs, audio, voice messages, round videos.
-
-💡 To attach a media under the post, send it here.
-"""
-        await query.message.edit_caption(next_text, reply_markup=back_close_markup("create_post"))
+        next_text = (
+            "<b>Send the post message or media</b>\n"
+            "Allowed formats: Photos, videos, albums, files, stickers, GIFs, audio, and voice messages.\n\n"
+            "💡 Forward or send your content here to proceed."
+        )
+        try: await query.message.edit_caption(next_text, reply_markup=back_close_markup("create_post"), parse_mode=ParseMode.HTML)
+        except: await query.message.edit_text(next_text, reply_markup=back_close_markup("create_post"), parse_mode=ParseMode.HTML)
 
     elif data == "settings":
-        settings_text = "<b>⚙️ Settings</b>\n\nConfigure your favourite buttons and default reactions here."
+        settings_text = "<b>⚙️ Configuration Settings</b>\n\nManage your favourite buttons and default channel reactions."
         markup = InlineKeyboardMarkup([
             [InlineKeyboardButton("⭐ Favourite Buttons", callback_data="fav_buttons")],
             [InlineKeyboardButton("🎭 Default Reactions", callback_data="def_reactions")],
             [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"), InlineKeyboardButton("✖️ Close", callback_data="close")]
         ])
-        await query.message.edit_caption(settings_text, reply_markup=markup)
+        try: await query.message.edit_caption(settings_text, reply_markup=markup, parse_mode=ParseMode.HTML)
+        except: await query.message.edit_text(settings_text, reply_markup=markup, parse_mode=ParseMode.HTML)
