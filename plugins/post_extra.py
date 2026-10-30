@@ -9,7 +9,7 @@ from pyrogram.errors import FloodWait, ChatAdminRequired
 
 from database.database import get_channels
 from helper_func import is_owner_or_admin
-from plugins.feature import POST_STATE, post_actions_markup
+from plugins.feature import POST_STATE, preview_markup as post_actions_markup
 
 # ==========================================
 # 1️⃣ WELCOME & LEAVE SYSTEM
