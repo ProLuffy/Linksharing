@@ -220,23 +220,36 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
     elif data in ["start_menu", "back_to_menu"]:
         user_mention = query.from_user.mention
         
-        # 🔥 FIX: Sahi path se import kiya (plugins.start)
         try:
             from config import START_PIC
-            from plugins.start import CHANNEL_HELP_START, start_markup
+            # Agar plugins.start se import fail ho, toh normal start se try karega
+            try:
+                from plugins.start import CHANNEL_HELP_START, start_markup
+            except ImportError:
+                from start import CHANNEL_HELP_START, start_markup
+            
+            # 🔥 STRING FORMAT CRASH FIX: .replace() use kiya taaki KeyError na aaye
+            welcome_text = CHANNEL_HELP_START.replace("{mantion}", user_mention).replace("{mention}", user_mention)
             
             try:
+                # Agar current message photo (media) hai
                 await query.message.edit_media(
-                    media=InputMediaPhoto(media=START_PIC, caption=CHANNEL_HELP_START.format(mention=user_mention), parse_mode=ParseMode.HTML),
+                    media=InputMediaPhoto(media=START_PIC, caption=welcome_text, parse_mode=ParseMode.HTML),
                     reply_markup=start_markup()
                 )
-            except Exception as e:
-                # Agar edit nahi ho paya toh purana delete karke naya bhej dega
+            except Exception:
+                # Agar message text-only tha (jaise settings ya my posts), toh purana delete karke naya image bhej dega
                 try: 
                     await query.message.delete()
                 except: 
                     pass
-                await client.send_photo(query.message.chat.id, photo=START_PIC, caption=CHANNEL_HELP_START.format(mention=user_mention), reply_markup=start_markup())
+                await client.send_photo(
+                    chat_id=query.message.chat.id, 
+                    photo=START_PIC, 
+                    caption=welcome_text, 
+                    reply_markup=start_markup(),
+                    parse_mode=ParseMode.HTML
+                )
         except Exception as err:
             await query.answer(f"Navigation Error: {err}", show_alert=True)
          
@@ -252,7 +265,7 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
         except: 
             await query.message.edit_text(HELP_TEXT, reply_markup=markup, parse_mode=ParseMode.HTML)
         
-    elif data.startswith("help"):  # help, help_guide, help_menu sab cover karega
+    elif data.startswith("help"):
         HELP_TEXT = "<b>📚 Help & Guide</b>\n\nLearn how to configure and use the bot efficiently:\n\n1. Add bot to channel as admin.\n2. Use Create Post to send messages.\n3. Manage saved settings in Menu."
         markup = InlineKeyboardMarkup([
             [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"), InlineKeyboardButton("✖️ Close", callback_data="close")]
@@ -264,9 +277,11 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
 
     elif data == "create_post":
         CREATE_POST_TEXT = "<b>📨 Create Post • Settings</b>\n\nChoose the settings for your post and press Next."
-        
-        # Make sure you have a function named create_post_markup() imported or defined
-        from plugins.start import create_post_markup 
+        try:
+            from plugins.start import create_post_markup 
+        except ImportError:
+            from start import create_post_markup
+            
         try: 
             await query.message.edit_caption(CREATE_POST_TEXT, reply_markup=create_post_markup(notif=True, protect=False), parse_mode=ParseMode.HTML)
         except: 
@@ -274,7 +289,10 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
 
     elif data.startswith("cp_toggle_notif_"):
         current_state = data.split("_")[-1] == "True"
-        from plugins.start import create_post_markup
+        try:
+            from plugins.start import create_post_markup 
+        except ImportError:
+            from start import create_post_markup
         try: 
             await query.message.edit_reply_markup(create_post_markup(notif=not current_state, protect=False))
         except: 
@@ -282,7 +300,10 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
 
     elif data.startswith("cp_toggle_protect_"):
         current_state = data.split("_")[-1] == "True"
-        from plugins.start import create_post_markup
+        try:
+            from plugins.start import create_post_markup 
+        except ImportError:
+            from start import create_post_markup
         try: 
             await query.message.edit_reply_markup(create_post_markup(notif=True, protect=not current_state))
         except: 
@@ -313,4 +334,3 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
             await query.message.edit_caption(settings_text, reply_markup=markup, parse_mode=ParseMode.HTML)
         except: 
             await query.message.edit_text(settings_text, reply_markup=markup, parse_mode=ParseMode.HTML)
-            
