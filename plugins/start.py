@@ -193,7 +193,8 @@ async def cancel_broadcast(client: Client, message: Message):
     await message.reply("<blockquote><b>🛑 Broadcast cancellation initiated. It will stop in a few seconds.</b></blockquote>", parse_mode=ParseMode.HTML)
 
 # --- CALLBACK QUERIES (NAVIGATION) ---
-@Client.on_callback_query()
+# Yahan filters.regex lagaya hai taaki ye sirf start.py ke buttons catch kare aur baaki feature.py ke liye chhod de
+@Client.on_callback_query(filters.regex("^(close|start_menu|help_menu|add_channel|create_post|cp_toggle_notif_.*|cp_toggle_protect_.*|cp_next|settings)$"))
 async def callback_handler(client: Client, query: CallbackQuery):
     # Check Admin via your DB
     user_id = query.from_user.id
@@ -215,7 +216,6 @@ async def callback_handler(client: Client, query: CallbackQuery):
             ),
             reply_markup=start_markup()
         )
-
 
     elif data == "help_menu":
         markup = InlineKeyboardMarkup([
@@ -260,7 +260,3 @@ Allowed media: photos, videos, albums, files, stickers, GIFs, audio, voice messa
             [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"), InlineKeyboardButton("✖️ Close", callback_data="close")]
         ])
         await query.message.edit_caption(settings_text, reply_markup=markup)
-
-    else:
-        await query.answer("This module is under development for the client!", show_alert=True)
-        
