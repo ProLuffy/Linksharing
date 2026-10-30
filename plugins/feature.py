@@ -257,9 +257,17 @@ async def show_preview(client, user_id, chat_id):
 @Client.on_callback_query(filters.regex("^(edit_button|edit_caption|edit_media|show_preview|edit_identified_post|confirm_edit_yes|confirm_edit_no)$"))
 async def edit_post_callbacks(client: Client, query: CallbackQuery):
     user_id = query.from_user.id
-    if user_id not in POST_STATE: return await query.answer("❌ Session expired!", show_alert=True)
+    if user_id not in POST_STATE: 
+        return await query.answer("❌ Session expired!", show_alert=True)
+        
     data = query.data
     
+    # 🔥 YEH LINE LOADING SPINNER KO TURANT ROK DEGI FAST CLICK KE LIYE
+    try:
+        await query.answer() 
+    except:
+        pass
+        
     if data == "edit_identified_post":
         POST_STATE[user_id]["state"] = "PREVIEW"
         await query.message.delete()
@@ -290,17 +298,22 @@ async def edit_post_callbacks(client: Client, query: CallbackQuery):
         
     elif data == "confirm_edit_yes":
         state = POST_STATE[user_id].get("state", "")
+        
+        # 1. Asli Memory me data update karna
         if state in ["CONFIRM_EDIT_MEDIA", "CONFIRM_EDIT_CAPTION"]:
-            POST_STATE[user_id]["message_obj"] = POST_STATE[user_id].pop("pending_change")
+            if "pending_change" in POST_STATE[user_id]:
+                POST_STATE[user_id]["message_obj"] = POST_STATE[user_id].pop("pending_change")
         elif state == "CONFIRM_EDIT_BUTTON":
-            POST_STATE[user_id]["buttons"] = POST_STATE[user_id].pop("pending_buttons")
-            
+            if "pending_buttons" in POST_STATE[user_id]:
+                POST_STATE[user_id]["buttons"] = POST_STATE[user_id].pop("pending_buttons")
+                
         POST_STATE[user_id]["state"] = "PREVIEW"
-        markup = InlineKeyboardMarkup([
-            [InlineKeyboardButton("🏠 Home", callback_data="start_menu"), InlineKeyboardButton("⬅️ Back", callback_data="show_preview")]
-        ])
-        await query.message.edit_text("<blockquote><b>✅ Post edited.</b></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
-
+        
+        # 2. 🔥 TERA UPDATE FIX: seedha delete karke naya updated preview dikhayega
+        await query.message.delete()
+        await client.send_message(query.message.chat.id, "<blockquote><b>✅ Post edited successfully.</b></blockquote>", parse_mode=ParseMode.HTML)
+        await show_preview(client, user_id, query.message.chat.id)
+        
 
 # ==========================================
 # 3️⃣ PIN & SCHEDULE POST FEATURES
