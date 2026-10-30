@@ -147,7 +147,7 @@ def preview_markup(mode: str):
         [InlineKeyboardButton("🕒 Schedule Post", callback_data="schedule_post"), InlineKeyboardButton("📌 Pin Post", callback_data="pin_post")],
         [InlineKeyboardButton("⚙️ Change Button", callback_data="edit_button")],
         [InlineKeyboardButton("📝 Change Caption", callback_data="edit_caption"), InlineKeyboardButton("🖼 Change Media", callback_data="edit_media")],
-        [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"n("🏠 Menu", callback_data="start_menu")]
+        [InlineKeyboardButton("⬅️ Back", callback_data="show_preview"), InlineKeyboardButton("🏠 Menu", callback_data="start_menu")]
     ])
 
 
