@@ -240,6 +240,18 @@ async def catch_post_content(client: Client, message: Message):
         markup = InlineKeyboardMarkup([[InlineKeyboardButton("✍️ Edit post", callback_data="edit_identified_post")]])
         await message.reply("<blockquote><b>📨 Post identified</b></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
         message.stop_propagation()
+
+
+async def show_preview(client, user_id, chat_id):
+    post_data = POST_STATE[user_id]
+    await post_data["message_obj"].copy(chat_id, reply_markup=post_data.get("buttons"))
+    await client.send_message(
+        chat_id, 
+        "<blockquote><b>👀 Post Preview Ready!</b>\nWhat do you want to do next?</blockquote>", 
+        reply_markup=preview_markup(post_data["mode"]), 
+        parse_mode=ParseMode.HTML
+    )
+
         
 
 @Client.on_callback_query(filters.regex("^(edit_button|edit_caption|edit_media|show_preview|edit_identified_post|confirm_edit_yes|confirm_edit_no)$"))
