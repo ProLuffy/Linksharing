@@ -250,7 +250,7 @@ async def catch_post_content(client: Client, message: Message):
         message.stop_propagation()
 
 
-@Client.on_callback_query(filters.regex("^(edit_button|edit_caption|edit_media|show_preview|edit_identified_post|confirm_edit_yes|confirm_edit_no)$"))
+@Client.on_callback_query(filters.regex("^(edit_button|edit_caption|edit_media|show_preview|edit_identified_post|confirm_edit_yes|confirm_edit_no|live_edit_.*|live_rm_.*)$"))
 async def edit_post_callbacks(client: Client, query: CallbackQuery):
     user_id = query.from_user.id
     if user_id not in POST_STATE: 
@@ -258,12 +258,55 @@ async def edit_post_callbacks(client: Client, query: CallbackQuery):
         
     data = query.data
     
-    # 🔥 YEH LINE LOADING SPINNER KO TURANT ROK DEGI FAST CLICK KE LIYE
-    try:
-        await query.answer() 
-    except:
-        pass
+    # 🔥 Fast click ke liye loading ghumna band
+    try: await query.answer() 
+    except: pass
         
+    post = POST_STATE[user_id]
+    
+    # ==========================================
+    # 1. LIVE CHANNEL EDIT (Remove & Edit Logic)
+    # ==========================================
+    if data.startswith("live_"):
+        chat_id = post.get("live_chat_id")
+        msg_id = post.get("live_msg_id")
+        
+        if not chat_id or not msg_id:
+            return await query.answer("❌ Forward the post directly from the channel to edit it live!", show_alert=True)
+
+        # --- REMOVE BUTTONS ACTIONS ---
+        if data == "live_rm_cap":
+            try:
+                await client.edit_message_caption(chat_id, msg_id, caption="")
+                await query.message.edit_text("<blockquote><b>✅ Caption removed from channel post.</b></blockquote>", parse_mode=ParseMode.HTML)
+            except Exception as e: await query.answer(f"Error: {e}", show_alert=True)
+            
+        elif data == "live_rm_btn":
+            try:
+                await client.edit_message_reply_markup(chat_id, msg_id, reply_markup=None)
+                await query.message.edit_text("<blockquote><b>✅ Buttons removed from channel post.</b></blockquote>", parse_mode=ParseMode.HTML)
+            except Exception as e: await query.answer(f"Error: {e}", show_alert=True)
+            
+        elif data == "live_rm_media":
+            await query.answer("⚠️ Telegram doesn't allow removing media completely, you can only replace (Edit) it.", show_alert=True)
+
+        # --- LIVE EDIT WAIT ACTIONS ---
+        elif data == "live_edit_cap":
+            POST_STATE[user_id]["state"] = "LIVE_WAIT_CAP"
+            await query.message.edit_text("<blockquote>Send the new caption:</blockquote>", parse_mode=ParseMode.HTML)
+            
+        elif data == "live_edit_btn":
+            POST_STATE[user_id]["state"] = "LIVE_WAIT_BTN"
+            await query.message.edit_text("<blockquote>Send the new buttons format:</blockquote>", parse_mode=ParseMode.HTML)
+            
+        elif data == "live_edit_media":
+            POST_STATE[user_id]["state"] = "LIVE_WAIT_MEDIA"
+            await query.message.edit_text("<blockquote>Send the new Photo/Video:</blockquote>", parse_mode=ParseMode.HTML)
+        return
+
+    # ==========================================
+    # 2. DRAFT POST EDIT (Bot ke andar wala)
+    # ==========================================
     if data == "edit_identified_post":
         POST_STATE[user_id]["state"] = "PREVIEW"
         await query.message.delete()
@@ -295,7 +338,6 @@ async def edit_post_callbacks(client: Client, query: CallbackQuery):
     elif data == "confirm_edit_yes":
         state = POST_STATE[user_id].get("state", "")
         
-        # 1. Asli Memory me data update karna
         if state in ["CONFIRM_EDIT_MEDIA", "CONFIRM_EDIT_CAPTION"]:
             if "pending_change" in POST_STATE[user_id]:
                 POST_STATE[user_id]["message_obj"] = POST_STATE[user_id].pop("pending_change")
@@ -304,12 +346,11 @@ async def edit_post_callbacks(client: Client, query: CallbackQuery):
                 POST_STATE[user_id]["buttons"] = POST_STATE[user_id].pop("pending_buttons")
                 
         POST_STATE[user_id]["state"] = "PREVIEW"
-        
-        # 2. 🔥 TERA UPDATE FIX: seedha delete karke naya updated preview dikhayega
         await query.message.delete()
         await client.send_message(query.message.chat.id, "<blockquote><b>✅ Post edited successfully.</b></blockquote>", parse_mode=ParseMode.HTML)
         await show_preview(client, user_id, query.message.chat.id)
-        
+
+
 @Client.on_callback_query(filters.regex("^(live_edit_|live_rm_)"))
 async def live_edit_handler(client: Client, query: CallbackQuery):
     user_id = query.from_user.id
