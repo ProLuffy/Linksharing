@@ -207,14 +207,15 @@ async def callback_handler(client: Client, query: CallbackQuery):
         await query.message.delete()
 
     elif data == "start_menu":
+        user_mention = query.from_user.mention
         await query.message.edit_media(
-            media=START_PIC,
+            media=InputMediaPhoto(
+                media=START_PIC, 
+                caption=CHANNEL_HELP_START.format(mantion=user_mention)
+            ),
             reply_markup=start_markup()
         )
-        await query.message.edit_caption(
-            caption=CHANNEL_HELP_START,
-            reply_markup=start_markup()
-        )
+
 
     elif data == "help_menu":
         markup = InlineKeyboardMarkup([
