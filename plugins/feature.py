@@ -140,8 +140,19 @@ async def go_to_message_step(client: Client, query: CallbackQuery):
     try: await query.message.edit_caption(text, parse_mode=ParseMode.HTML)
     except: await query.message.edit_text(text, parse_mode=ParseMode.HTML)
 
+
+def preview_markup(mode: str):
+    nav_button = [InlineKeyboardButton("➡️ Next (Choose Channel)", callback_data="ch_list_single")] if mode == "single" else [InlineKeyboardButton("📚 Next (Choose Channels)", callback_data="ch_list_multi")]
+    return InlineKeyboardMarkup([
+        nav_button,
+        [InlineKeyboardButton("🕒 Schedule Post", callback_data="schedule_post"), InlineKeyboardButton("📌 Pin Post", callback_data="pin_post")],
+        [InlineKeyboardButton("⚙️ Change Button", callback_data="edit_button")],
+        [InlineKeyboardButton("📝 Change Caption", callback_data="edit_caption"), InlineKeyboardButton("🖼 Change Media", callback_data="edit_media")],
+        [InlineKeyboardButton("⬅️ Back", callback_data="show_preview"), InlineKeyboardButton("🏠 Menu", callback_data="start_menu")]
+    ])
+    
 # ==========================================
-# PREVIEW HELPER FUNCTION (ISKO UPAR RAKHNA HAI)
+# PREVIEW HELPER FUNCTION                        
 # ==========================================
 async def show_preview(client, user_id, chat_id):
     post_data = POST_STATE[user_id]
