@@ -59,7 +59,16 @@ def start_markup():
          InlineKeyboardButton("🤖 Create Clone", callback_data="clone_bot")],
         [InlineKeyboardButton("✖️ Close", callback_data="close")]
     ])
-
+    
+def live_edit_markup():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🖼 Photo / Media", callback_data="live_edit_media"), InlineKeyboardButton("❌ Remove Pic", callback_data="live_rm_media")],
+        [InlineKeyboardButton("📝 Caption", callback_data="live_edit_cap"), InlineKeyboardButton("❌ Remove Cap", callback_data="live_rm_cap")],
+        [InlineKeyboardButton("⚙️ Buttons", callback_data="live_edit_btn"), InlineKeyboardButton("❌ Remove Btn", callback_data="live_rm_btn")],
+        [InlineKeyboardButton("🗑 Schedule deletion", callback_data="schedule_del")],
+        [InlineKeyboardButton("🏠 Menu", callback_data="start_menu"), InlineKeyboardButton("⬅️ Back", callback_data="close")]
+    ])
+    
 def back_close_markup(back_data):
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("⬅️ Back", callback_data=back_data), 
