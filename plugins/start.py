@@ -202,6 +202,8 @@ async def cancel_broadcast(client: Client, message: Message):
     BROADCAST_RUNNING = False
     await message.reply("<blockquote><b>🛑 Broadcast cancellation initiated. It will stop in a few seconds.</b></blockquote>", parse_mode=ParseMode.HTML)
 
+
+
 # --- CALLBACK QUERIES (NAVIGATION) ---
 @Client.on_callback_query(filters.regex("^(start_menu|close|back_to_menu|settings|add_channel|help.*|create_post|cp_next|cp_toggle_notif_.*|cp_toggle_protect_.*)$"))
 async def global_navigation_handler(client: Client, query: CallbackQuery):
@@ -217,25 +219,28 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
             await query.message.delete()
         except: 
             pass
+        return
         
     elif data in ["start_menu", "back_to_menu"]:
+        # 🔥 HOME PAGE SECTION - Normal Back (No Delete)
         user_mention = query.from_user.mention
         welcome_text = CHANNEL_HELP_START.replace("{mantion}", user_mention).replace("{mention}", user_mention)
         
-        # Foolproof logic: Purana message delete karke naya image bhej do
-        # Isse media to text, text to media error hamesha ke liye solve ho jayega
         try:
-            await query.message.delete()
-        except:
-            pass
-            
-        await client.send_photo(
-            chat_id=query.message.chat.id, 
-            photo=START_PIC, 
-            caption=welcome_text, 
-            reply_markup=start_markup(),
-            parse_mode=ParseMode.HTML
-        )
+            # Pehle try karega photo ko edit karne ka (Smooth transition)
+            await query.message.edit_media(
+                media=InputMediaPhoto(media=START_PIC, caption=welcome_text, parse_mode=ParseMode.HTML),
+                reply_markup=start_markup()
+            )
+        except Exception:
+            try:
+                # Agar photo nahi edit ho paari, toh normal text edit karega
+                await query.message.edit_text(text=welcome_text, reply_markup=start_markup(), disable_web_page_preview=True, parse_mode=ParseMode.HTML)
+            except Exception:
+                # Jab kuch kaam na kare tabhi delete karega (Fallback)
+                try: await query.message.delete()
+                except: pass
+                await client.send_photo(chat_id=query.message.chat.id, photo=START_PIC, caption=welcome_text, reply_markup=start_markup(), parse_mode=ParseMode.HTML)
          
     elif data == "add_channel":
         bot = await client.get_me()
@@ -244,44 +249,32 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
             [InlineKeyboardButton("➕ Add Bot to Channel", url=f"t.me/{bot.username}?startchannel=true")],
             [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"), InlineKeyboardButton("✖️ Close", callback_data="close")]
         ])
-        try: 
-            await query.message.delete()
-        except: 
-            pass
-        await client.send_message(query.message.chat.id, text=HELP_TEXT_LOCAL, reply_markup=markup, parse_mode=ParseMode.HTML)
+        # Smooth text/caption edit
+        try: await query.message.edit_caption(HELP_TEXT_LOCAL, reply_markup=markup, parse_mode=ParseMode.HTML)
+        except: await query.message.edit_text(HELP_TEXT_LOCAL, reply_markup=markup, parse_mode=ParseMode.HTML)
         
     elif data.startswith("help"):
         HELP_TEXT_LOCAL = "<b>📚 Help & Guide</b>\n\nLearn how to configure and use the bot efficiently:\n\n1. Add bot to channel as admin.\n2. Use Create Post to send messages.\n3. Manage saved settings in Menu."
         markup = InlineKeyboardMarkup([
             [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"), InlineKeyboardButton("✖️ Close", callback_data="close")]
         ])
-        try: 
-            await query.message.delete()
-        except: 
-            pass
-        await client.send_message(query.message.chat.id, text=HELP_TEXT_LOCAL, reply_markup=markup, parse_mode=ParseMode.HTML)
+        try: await query.message.edit_caption(HELP_TEXT_LOCAL, reply_markup=markup, parse_mode=ParseMode.HTML)
+        except: await query.message.edit_text(HELP_TEXT_LOCAL, reply_markup=markup, parse_mode=ParseMode.HTML)
 
     elif data == "create_post":
         CREATE_POST_TEXT_LOCAL = "<b>📨 Create Post • Settings</b>\n\nChoose the settings for your post and press Next."
-        try: 
-            await query.message.delete()
-        except: 
-            pass
-        await client.send_message(query.message.chat.id, text=CREATE_POST_TEXT_LOCAL, reply_markup=create_post_markup(notif=True, protect=False), parse_mode=ParseMode.HTML)
+        try: await query.message.edit_caption(CREATE_POST_TEXT_LOCAL, reply_markup=create_post_markup(notif=True, protect=False), parse_mode=ParseMode.HTML)
+        except: await query.message.edit_text(CREATE_POST_TEXT_LOCAL, reply_markup=create_post_markup(notif=True, protect=False), parse_mode=ParseMode.HTML)
 
     elif data.startswith("cp_toggle_notif_"):
         current_state = data.split("_")[-1] == "True"
-        try: 
-            await query.message.edit_reply_markup(create_post_markup(notif=not current_state, protect=False))
-        except: 
-            pass
+        try: await query.message.edit_reply_markup(create_post_markup(notif=not current_state, protect=False))
+        except: pass
 
     elif data.startswith("cp_toggle_protect_"):
         current_state = data.split("_")[-1] == "True"
-        try: 
-            await query.message.edit_reply_markup(create_post_markup(notif=True, protect=not current_state))
-        except: 
-            pass
+        try: await query.message.edit_reply_markup(create_post_markup(notif=True, protect=not current_state))
+        except: pass
 
     elif data == "cp_next":
         next_text = (
@@ -292,11 +285,8 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
         markup = InlineKeyboardMarkup([
             [InlineKeyboardButton("⬅️ Back", callback_data="create_post"), InlineKeyboardButton("✖️ Close", callback_data="close")]
         ])
-        try: 
-            await query.message.delete()
-        except: 
-            pass
-        await client.send_message(query.message.chat.id, text=next_text, reply_markup=markup, parse_mode=ParseMode.HTML)
+        try: await query.message.edit_caption(next_text, reply_markup=markup, parse_mode=ParseMode.HTML)
+        except: await query.message.edit_text(next_text, reply_markup=markup, parse_mode=ParseMode.HTML)
 
     elif data == "settings":
         settings_text = "<b>⚙️ Configuration Settings</b>\n\nManage your favourite buttons and default channel reactions."
@@ -305,9 +295,6 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
             [InlineKeyboardButton("🎭 Default Reactions", callback_data="def_reactions")],
             [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"), InlineKeyboardButton("✖️ Close", callback_data="close")]
         ])
-        try: 
-            await query.message.delete()
-        except: 
-            pass
-        await client.send_message(query.message.chat.id, text=settings_text, reply_markup=markup, parse_mode=ParseMode.HTML)
-        
+        try: await query.message.edit_caption(settings_text, reply_markup=markup, parse_mode=ParseMode.HTML)
+        except: await query.message.edit_text(settings_text, reply_markup=markup, parse_mode=ParseMode.HTML)
+            
