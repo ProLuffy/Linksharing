@@ -222,25 +222,29 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
         return
         
     elif data in ["start_menu", "back_to_menu"]:
-        # 🔥 HOME PAGE SECTION - Normal Back (No Delete)
         user_mention = query.from_user.mention
+        # 🔥 HOME PAGE SECTION (TEXT ONLY)
         welcome_text = CHANNEL_HELP_START.replace("{mantion}", user_mention).replace("{mention}", user_mention)
         
         try:
-            # Pehle try karega photo ko edit karne ka (Smooth transition)
-            await query.message.edit_media(
-                media=InputMediaPhoto(media=START_PIC, caption=welcome_text, parse_mode=ParseMode.HTML),
-                reply_markup=start_markup()
+            # Sirf text edit karega (photo nahi chahiye back aane par)
+            await query.message.edit_text(
+                text=welcome_text, 
+                reply_markup=start_markup(), 
+                disable_web_page_preview=True, 
+                parse_mode=ParseMode.HTML
             )
         except Exception:
-            try:
-                # Agar photo nahi edit ho paari, toh normal text edit karega
-                await query.message.edit_text(text=welcome_text, reply_markup=start_markup(), disable_web_page_preview=True, parse_mode=ParseMode.HTML)
-            except Exception:
-                # Jab kuch kaam na kare tabhi delete karega (Fallback)
-                try: await query.message.delete()
-                except: pass
-                await client.send_photo(chat_id=query.message.chat.id, photo=START_PIC, caption=welcome_text, reply_markup=start_markup(), parse_mode=ParseMode.HTML)
+            # Agar start command ka photo hai, toh use uda kar fresh text menu dega
+            try: await query.message.delete()
+            except: pass
+            await client.send_message(
+                chat_id=query.message.chat.id, 
+                text=welcome_text, 
+                reply_markup=start_markup(), 
+                disable_web_page_preview=True,
+                parse_mode=ParseMode.HTML
+            )
          
     elif data == "add_channel":
         bot = await client.get_me()
@@ -249,22 +253,33 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
             [InlineKeyboardButton("➕ Add Bot to Channel", url=f"t.me/{bot.username}?startchannel=true")],
             [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"), InlineKeyboardButton("✖️ Close", callback_data="close")]
         ])
-        # Smooth text/caption edit
-        try: await query.message.edit_caption(HELP_TEXT_LOCAL, reply_markup=markup, parse_mode=ParseMode.HTML)
-        except: await query.message.edit_text(HELP_TEXT_LOCAL, reply_markup=markup, parse_mode=ParseMode.HTML)
+        try: 
+            await query.message.edit_text(HELP_TEXT_LOCAL, reply_markup=markup, parse_mode=ParseMode.HTML)
+        except: 
+            try: await query.message.delete()
+            except: pass
+            await client.send_message(query.message.chat.id, text=HELP_TEXT_LOCAL, reply_markup=markup, parse_mode=ParseMode.HTML)
         
     elif data.startswith("help"):
         HELP_TEXT_LOCAL = "<b>📚 Help & Guide</b>\n\nLearn how to configure and use the bot efficiently:\n\n1. Add bot to channel as admin.\n2. Use Create Post to send messages.\n3. Manage saved settings in Menu."
         markup = InlineKeyboardMarkup([
             [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"), InlineKeyboardButton("✖️ Close", callback_data="close")]
         ])
-        try: await query.message.edit_caption(HELP_TEXT_LOCAL, reply_markup=markup, parse_mode=ParseMode.HTML)
-        except: await query.message.edit_text(HELP_TEXT_LOCAL, reply_markup=markup, parse_mode=ParseMode.HTML)
+        try: 
+            await query.message.edit_text(HELP_TEXT_LOCAL, reply_markup=markup, parse_mode=ParseMode.HTML)
+        except: 
+            try: await query.message.delete()
+            except: pass
+            await client.send_message(query.message.chat.id, text=HELP_TEXT_LOCAL, reply_markup=markup, parse_mode=ParseMode.HTML)
 
     elif data == "create_post":
         CREATE_POST_TEXT_LOCAL = "<b>📨 Create Post • Settings</b>\n\nChoose the settings for your post and press Next."
-        try: await query.message.edit_caption(CREATE_POST_TEXT_LOCAL, reply_markup=create_post_markup(notif=True, protect=False), parse_mode=ParseMode.HTML)
-        except: await query.message.edit_text(CREATE_POST_TEXT_LOCAL, reply_markup=create_post_markup(notif=True, protect=False), parse_mode=ParseMode.HTML)
+        try: 
+            await query.message.edit_text(CREATE_POST_TEXT_LOCAL, reply_markup=create_post_markup(notif=True, protect=False), parse_mode=ParseMode.HTML)
+        except: 
+            try: await query.message.delete()
+            except: pass
+            await client.send_message(query.message.chat.id, text=CREATE_POST_TEXT_LOCAL, reply_markup=create_post_markup(notif=True, protect=False), parse_mode=ParseMode.HTML)
 
     elif data.startswith("cp_toggle_notif_"):
         current_state = data.split("_")[-1] == "True"
@@ -285,8 +300,12 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
         markup = InlineKeyboardMarkup([
             [InlineKeyboardButton("⬅️ Back", callback_data="create_post"), InlineKeyboardButton("✖️ Close", callback_data="close")]
         ])
-        try: await query.message.edit_caption(next_text, reply_markup=markup, parse_mode=ParseMode.HTML)
-        except: await query.message.edit_text(next_text, reply_markup=markup, parse_mode=ParseMode.HTML)
+        try: 
+            await query.message.edit_text(next_text, reply_markup=markup, parse_mode=ParseMode.HTML)
+        except: 
+            try: await query.message.delete()
+            except: pass
+            await client.send_message(query.message.chat.id, text=next_text, reply_markup=markup, parse_mode=ParseMode.HTML)
 
     elif data == "settings":
         settings_text = "<b>⚙️ Configuration Settings</b>\n\nManage your favourite buttons and default channel reactions."
@@ -295,6 +314,9 @@ async def global_navigation_handler(client: Client, query: CallbackQuery):
             [InlineKeyboardButton("🎭 Default Reactions", callback_data="def_reactions")],
             [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"), InlineKeyboardButton("✖️ Close", callback_data="close")]
         ])
-        try: await query.message.edit_caption(settings_text, reply_markup=markup, parse_mode=ParseMode.HTML)
-        except: await query.message.edit_text(settings_text, reply_markup=markup, parse_mode=ParseMode.HTML)
-            
+        try: 
+            await query.message.edit_text(settings_text, reply_markup=markup, parse_mode=ParseMode.HTML)
+        except: 
+            try: await query.message.delete()
+            except: pass
+            await client.send_message(query.message.chat.id, text=settings_text, reply_markup=markup, parse_mode=ParseMode.HTML)
