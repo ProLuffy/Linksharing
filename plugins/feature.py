@@ -393,7 +393,7 @@ async def channel_pagination_handler(client: Client, query: CallbackQuery):
     try: await query.message.edit_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
     except Exception: pass
 
-@Client.on_callback_query(filters.regex("^(send_to_|execute_multi_post)$"))
+@Client.on_callback_query(filters.regex("^(send_to_|execute_multi_post)"))
 async def execute_final_post(client: Client, query: CallbackQuery):
     user_id = query.from_user.id
     if user_id not in POST_STATE: return await query.answer("❌ Session expired!", show_alert=True)
