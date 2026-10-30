@@ -147,7 +147,7 @@ def preview_markup(mode: str):
         [InlineKeyboardButton("🕒 Schedule Post", callback_data="schedule_post"), InlineKeyboardButton("📌 Pin Post", callback_data="pin_post")],
         [InlineKeyboardButton("⚙️ Change Button", callback_data="edit_button")],
         [InlineKeyboardButton("📝 Change Caption", callback_data="edit_caption"), InlineKeyboardButton("🖼 Change Media", callback_data="edit_media")],
-        [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"), InlineKeyboardButton("🏠 Menu", callback_data="start_menu")]
+        [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"n("🏠 Menu", callback_data="start_menu")]
     ])
 
 
@@ -171,7 +171,7 @@ async def catch_post_content(client: Client, message: Message):
         await message.reply(button_text, parse_mode=ParseMode.HTML)
         message.stop_propagation()
 
-    # --- 2. EDIT MEDIA / CAPTION FLOW ---
+    # --- 2. EDIT MEDIA / CAPTION FLOW (Draft Edit) ---
     elif state in ["EDIT_MEDIA", "EDIT_CAPTION"]:
         POST_STATE[user_id]["pending_change"] = message
         POST_STATE[user_id]["state"] = f"CONFIRM_{state}"
@@ -181,7 +181,7 @@ async def catch_post_content(client: Client, message: Message):
         await message.reply("<blockquote><b>Do you confirm the changes?</b></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
         message.stop_propagation()
 
-    # --- 3. BUTTONS PARSING (TERA PURANA EXACT ORIGINAL LOGIC) ---
+    # --- 3. BUTTONS PARSING (CREATE OR DRAFT EDIT) ---
     elif state in ["WAITING_FOR_BUTTONS", "EDIT_BUTTON"]:
         if not message.text:
             return await message.reply("<blockquote><b>❌ Please send text for buttons or type 'skip'.</b></blockquote>", parse_mode=ParseMode.HTML)
@@ -226,33 +226,29 @@ async def catch_post_content(client: Client, message: Message):
             await show_preview(client, user_id, message.chat.id)
         message.stop_propagation()
 
-    # --- 4. POST IDENTIFIED FEATURE (Agar bot khali baitha ho ya Preview mode me ho) ---
+    # --- 4. POST IDENTIFIED / LIVE EDIT FEATURE (Agar bot khali baitha ho ya forward aaye) ---
     else:
+        # Channel se forward aayi post ka asli ID pakadne ke liye
+        live_chat_id = message.forward_from_chat.id if message.forward_from_chat else None
+        live_msg_id = message.forward_from_message_id if message.forward_from_message_id else None
+
         POST_STATE[user_id] = {
             "state": "IDLE_POST", 
             "mode": "single", 
             "message_obj": message, 
-            "buttons": message.reply_markup if message.reply_markup else None,
-            "selected_channels": [], 
-            "notif": True, 
-            "protect": False
+            "live_chat_id": live_chat_id,
+            "live_msg_id": live_msg_id
         }
-        markup = InlineKeyboardMarkup([[InlineKeyboardButton("✍️ Edit post", callback_data="edit_identified_post")]])
-        await message.reply("<blockquote><b>📨 Post identified</b></blockquote>", reply_markup=markup, parse_mode=ParseMode.HTML)
+        
+        text = "<blockquote><b>📨 Select what you want to edit</b></blockquote>"
+        if live_chat_id:
+            # Private channel link format bananey ke liye
+            chat_id_str = str(live_chat_id).replace('-100', '')
+            text = f"<blockquote><b>📨 Select what you want to edit</b>\n\n<b>Message link:</b> https://t.me/c/{chat_id_str}/{live_msg_id}</blockquote>"
+            
+        await message.reply(text, reply_markup=live_edit_markup(), parse_mode=ParseMode.HTML, disable_web_page_preview=True)
         message.stop_propagation()
 
-
-async def show_preview(client, user_id, chat_id):
-    post_data = POST_STATE[user_id]
-    await post_data["message_obj"].copy(chat_id, reply_markup=post_data.get("buttons"))
-    await client.send_message(
-        chat_id, 
-        "<blockquote><b>👀 Post Preview Ready!</b>\nWhat do you want to do next?</blockquote>", 
-        reply_markup=preview_markup(post_data["mode"]), 
-        parse_mode=ParseMode.HTML
-    )
-
-        
 
 @Client.on_callback_query(filters.regex("^(edit_button|edit_caption|edit_media|show_preview|edit_identified_post|confirm_edit_yes|confirm_edit_no)$"))
 async def edit_post_callbacks(client: Client, query: CallbackQuery):
@@ -314,7 +310,53 @@ async def edit_post_callbacks(client: Client, query: CallbackQuery):
         await client.send_message(query.message.chat.id, "<blockquote><b>✅ Post edited successfully.</b></blockquote>", parse_mode=ParseMode.HTML)
         await show_preview(client, user_id, query.message.chat.id)
         
+@Client.on_callback_query(filters.regex("^(live_edit_|live_rm_)"))
+async def live_edit_handler(client: Client, query: CallbackQuery):
+    user_id = query.from_user.id
+    if user_id not in POST_STATE: 
+        return await query.answer("❌ Session expired!", show_alert=True)
+        
+    try: await query.answer() 
+    except: pass
+    
+    post = POST_STATE[user_id]
+    chat_id = post.get("live_chat_id")
+    msg_id = post.get("live_msg_id")
+    
+    if not chat_id or not msg_id:
+        return await query.answer("❌ Please forward the post directly from the channel to edit it live!", show_alert=True)
 
+    data = query.data
+
+    # --- REMOVE ACTIONS ---
+    if data == "live_rm_cap":
+        try:
+            await client.edit_message_caption(chat_id, msg_id, caption="")
+            await query.message.edit_text("<blockquote><b>✅ Caption removed from channel post.</b></blockquote>", parse_mode=ParseMode.HTML)
+        except Exception as e: await query.answer(f"Error: {e}", show_alert=True)
+        
+    elif data == "live_rm_btn":
+        try:
+            await client.edit_message_reply_markup(chat_id, msg_id, reply_markup=None)
+            await query.message.edit_text("<blockquote><b>✅ Buttons removed from channel post.</b></blockquote>", parse_mode=ParseMode.HTML)
+        except Exception as e: await query.answer(f"Error: {e}", show_alert=True)
+        
+    elif data == "live_rm_media":
+        await query.answer("⚠️ Telegram API doesn't allow removing media completely, you can only replace it (Edit).", show_alert=True)
+
+    # --- EDIT ACTIONS (Wait for new input) ---
+    elif data == "live_edit_cap":
+        POST_STATE[user_id]["state"] = "LIVE_WAIT_CAP"
+        await query.message.edit_text("<blockquote>Send the new caption:</blockquote>", parse_mode=ParseMode.HTML)
+        
+    elif data == "live_edit_btn":
+        POST_STATE[user_id]["state"] = "LIVE_WAIT_BTN"
+        await query.message.edit_text("<blockquote>Send the new buttons format:</blockquote>", parse_mode=ParseMode.HTML)
+        
+    elif data == "live_edit_media":
+        POST_STATE[user_id]["state"] = "LIVE_WAIT_MEDIA"
+        await query.message.edit_text("<blockquote>Send the new Photo/Video:</blockquote>", parse_mode=ParseMode.HTML)
+        
 # ==========================================
 # 3️⃣ PIN & SCHEDULE POST FEATURES
 # ==========================================
