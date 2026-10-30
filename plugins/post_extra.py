@@ -1,14 +1,99 @@
 import asyncio
 from pyrogram import Client, filters
-from pyrogram.types import Message, CallbackQuery
-from pyrogram.enums import ParseMode
+from pyrogram.types import (
+    Message, CallbackQuery, ChatMemberUpdated,
+    InlineKeyboardMarkup, InlineKeyboardButton
+)
+from pyrogram.enums import ChatMemberStatus, ParseMode
 from pyrogram.errors import FloodWait, ChatAdminRequired
 
 from database.database import get_channels
 from helper_func import is_owner_or_admin
-from plugins.feature import POST_STATE, post_actions_markup # Feature.py ki memory aur markup import kar rahe hain
+from plugins.feature import POST_STATE, post_actions_markup
 
-# --- PIN POST FEATURE ---
+# ==========================================
+# 1️⃣ WELCOME & LEAVE SYSTEM
+# ==========================================
+
+# Settings Memory (In future, move this to DB)
+WELCOME_SETTINGS = {
+    "is_active": True,
+    "welcome_text": "<b>👋 ᴡᴇʟᴄᴏᴍᴇ {mention} ᴛᴏ {title}!</b>",
+    "leave_text": "<b>😢 {mention} ʟᴇғᴛ {title}. ᴡᴇ ᴡɪʟʟ ᴍɪss ʏᴏᴜ!</b>"
+}
+
+# --- UI TOGGLE LOGIC ---
+@Client.on_callback_query(filters.regex("^(welcome_msg|leave_msg)$") & is_owner_or_admin)
+async def welcome_ui(client: Client, query: CallbackQuery):
+    status = "🟢 ON" if WELCOME_SETTINGS["is_active"] else "🔴 OFF"
+    
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton(f"Toggle System: {status}", callback_data="toggle_welcome")],
+        [InlineKeyboardButton("⬅️ Back", callback_data="start_menu"), InlineKeyboardButton("✖️ Close", callback_data="close")]
+    ])
+    
+    text = (
+        "<b>👋 Wᴇʟᴄᴏᴍᴇ & Lᴇᴀᴠᴇ Sᴇᴛᴛɪɴɢs</b>\n\n"
+        "Here you can turn the Auto-Welcome and Auto-Leave messages ON or OFF for all your connected channels.\n"
+        "(Custom text customization can be added in DB later)."
+    )
+    
+    try:
+        await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+    except:
+        await query.message.edit_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+
+@Client.on_callback_query(filters.regex("^toggle_welcome$") & is_owner_or_admin)
+async def toggle_welcome_system(client: Client, query: CallbackQuery):
+    WELCOME_SETTINGS["is_active"] = not WELCOME_SETTINGS["is_active"]
+    await welcome_ui(client, query)
+
+# --- ACTUAL EVENT TRACKER (Group=1 to avoid clashing with feature.py) ---
+@Client.on_chat_member_updated(filters.channel, group=1)
+async def handle_new_members(client: Client, update: ChatMemberUpdated):
+    if not WELCOME_SETTINGS["is_active"]:
+        return
+        
+    chat_id = update.chat.id
+    active_channels = await get_channels()
+    if chat_id not in active_channels:
+        return
+        
+    new_member = update.new_chat_member
+    old_member = update.old_chat_member
+    
+    user = (new_member.user if new_member else old_member.user) if (new_member or old_member) else None
+    if not user or user.is_bot:
+        return
+        
+    user_mention = user.mention
+    chat_title = update.chat.title
+    
+    try:
+        if new_member and new_member.status == ChatMemberStatus.MEMBER and (not old_member or old_member.status == ChatMemberStatus.LEFT):
+            text = WELCOME_SETTINGS["welcome_text"].format(mention=user_mention, title=chat_title)
+            msg = await client.send_message(chat_id, text, parse_mode=ParseMode.HTML)
+            asyncio.create_task(auto_delete_msg(msg, 120))
+            
+        elif new_member and new_member.status in [ChatMemberStatus.LEFT, ChatMemberStatus.BANNED]:
+            text = WELCOME_SETTINGS["leave_text"].format(mention=user_mention, title=chat_title)
+            msg = await client.send_message(chat_id, text, parse_mode=ParseMode.HTML)
+            asyncio.create_task(auto_delete_msg(msg, 120))
+            
+    except Exception as e:
+        print(f"Welcome Msg Error in {chat_id}: {e}")
+
+async def auto_delete_msg(message, delay_seconds):
+    await asyncio.sleep(delay_seconds)
+    try:
+        await message.delete()
+    except Exception:
+        pass
+
+
+# ==========================================
+# 2️⃣ PIN POST FEATURE
+# ==========================================
 @Client.on_callback_query(filters.regex("^pin_post$"))
 async def execute_pin_post(client: Client, query: CallbackQuery):
     user_id = query.from_user.id
@@ -30,7 +115,7 @@ async def execute_pin_post(client: Client, query: CallbackQuery):
     for ch_id in channels:
         try:
             sent_msg = await msg_to_send.copy(chat_id=ch_id, reply_markup=buttons)
-            await sent_msg.pin(both_sides=True) # Yeh msg ko pin kar dega
+            await sent_msg.pin(both_sides=True)
             success += 1
         except Exception as e:
             print(f"Failed to pin in {ch_id}: {e}")
@@ -39,7 +124,9 @@ async def execute_pin_post(client: Client, query: CallbackQuery):
     await query.message.edit_text(f"<b>✅ Pᴏsᴛ Sᴇɴᴛ & Pɪɴɴᴇᴅ ɪɴ {success} Cʜᴀɴɴᴇʟs!</b>", parse_mode=ParseMode.HTML)
 
 
-# --- SCHEDULE POST FEATURE ---
+# ==========================================
+# 3️⃣ SCHEDULE POST & DELETE FEATURE
+# ==========================================
 @Client.on_callback_query(filters.regex("^(schedule_post|schedule_del)$"))
 async def ask_schedule_time(client: Client, query: CallbackQuery):
     user_id = query.from_user.id
@@ -59,7 +146,6 @@ async def ask_schedule_time(client: Client, query: CallbackQuery):
     )
     await query.message.edit_text(text, parse_mode=ParseMode.HTML)
 
-# Catch the time input for Scheduler
 @Client.on_message(filters.private & is_owner_or_admin, group=-2)
 async def catch_schedule_time(client: Client, message: Message):
     user_id = message.from_user.id
@@ -84,14 +170,12 @@ async def catch_schedule_time(client: Client, message: Message):
         return message.stop_propagation()
 
     action = "schedule_post" if "schedule_post" in state else "schedule_del"
-    post_data = POST_STATE.pop(user_id) # Memory se nikal kar local variable mein daal lo
+    post_data = POST_STATE.pop(user_id) 
     
     if action == "schedule_post":
         await message.reply(f"<b>✅ Pᴏsᴛ Sᴄʜᴇᴅᴜʟᴇᴅ!</b>\nIt will be sent automatically after {minutes} minutes.", parse_mode=ParseMode.HTML)
-        # Background timer task start
         asyncio.create_task(background_post_sender(client, post_data, seconds))
     else:
-        # Puraani post normal send hogi, par kuch time baad delete ho jayegi
         await message.reply(f"<b>✅ Aᴜᴛᴏ-Dᴇʟᴇᴛᴇ Sᴄʜᴇᴅᴜʟᴇᴅ!</b>\nPost will be sent now and deleted after {minutes} minutes.", parse_mode=ParseMode.HTML)
         asyncio.create_task(background_post_deleter(client, post_data, seconds))
         
@@ -117,7 +201,6 @@ async def background_post_deleter(client, post_data, delay_seconds):
     channels = await get_channels()
     
     sent_messages = []
-    # Pehle post bhej do aur message IDs save kar lo
     for ch_id in channels:
         try:
             m = await msg_to_send.copy(chat_id=ch_id, reply_markup=buttons)
@@ -126,12 +209,11 @@ async def background_post_deleter(client, post_data, delay_seconds):
             pass
         await asyncio.sleep(0.5)
         
-    # Ab wait karo
     await asyncio.sleep(delay_seconds)
     
-    # Time hone ke baad sab delete kar do
     for m in sent_messages:
         try:
             await m.delete()
         except Exception:
             pass
+            
