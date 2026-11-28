@@ -2,13 +2,19 @@ import motor.motor_asyncio
 import time
 from config import DB_URI, DB_NAME
 
-dbclient = motor.motor_asyncio.AsyncIOMotorClient(DB_URI)
+dbclient = motor.motor_asyncio.AsyncIOMotorClient(
+    DB_URI,
+    serverSelectionTimeoutMS=10000,
+    connectTimeoutMS=10000
+)
+
 database = dbclient[DB_NAME]
 
 user_data = database['users']
 admin_data = database['admins']
 channel_data = database['channels']
 settings_data = database['bot_settings']
+
 
 # ==========================================
 # 👥 USER & ADMIN MANAGEMENT
