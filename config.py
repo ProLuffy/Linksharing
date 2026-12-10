@@ -13,9 +13,9 @@ API_HASH = os.environ.get("API_HASH", "94ca8a089020a2290fd29a41f18acb94")
 OWNER_ID = int(os.environ.get("OWNER_ID", "8147851167"))
 PORT = os.environ.get("PORT", "8012")
 
-# Database
-DB_URI = os.environ.get("DATABASE_URL", "mongodb+srv://zaid_db_user:UtVprsKQKad1WP7I@cluster0.qkcyy0u.mongodb.net/?appName=Cluster0")
+DB_URI = os.environ.get("DATABASE_URL", "mongodb+srv://obito_db_user:vilBmoJKEbYd1785@cluster0.7ckgexc.mongodb.net/")
 DB_NAME = os.environ.get("DATABASE_NAME", "link")
+
 # --- LOG CHANNEL ---
 DATABASE_CHANNEL = int(os.environ.get("DATABASE_CHANNEL", "-1003693002045"))
 #Auto approve 
