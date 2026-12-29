@@ -4,6 +4,10 @@ import aiohttp
 from pyrogram import Client, filters
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, Message
 
+from typing import Dict, List
+
+SESSIONS: Dict[int, Dict] = {}
+
 # user_id -> {"step": "title" | "media", "title": str, "items": list[dict]}
 SESSIONS: dict[int, dict] = {}
 # Fallback in-memory store (replace with your database/database.py helpers)
