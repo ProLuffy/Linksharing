@@ -1,18 +1,31 @@
+# +++ Modified By obito [telegram username: @i_killed_my_clan]
 import os
 import re
 from typing import Dict, List, Tuple
 
 import aiohttp
 from pyrogram import Client, filters
-from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.enums import ParseMode
+from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
-# user_id -> {"step": "title" | "media", "title": str, "items": list[dict]}
+try:
+    from plugins.start import is_staff
+except Exception:
+    from config import ADMINS, OWNER_ID
+
+    async def is_staff(user_id: int) -> bool:
+        return bool(user_id and (user_id == OWNER_ID or user_id in ADMINS))
+
+# user_id -> {"title": str, "items": list[dict]}
 GRAPH_SESSIONS: Dict[int, Dict] = {}
-# Fallback in-memory store (replace with your database/database.py helpers)
 USER_AUTHORS: Dict[int, Tuple[str, str]] = {}
+USER_TITLES: Dict[int, str] = {}
 USER_POSTS: Dict[int, List[Dict]] = {}
 
 GRAPH_API = "https://api.graph.org"
+DEFAULT_GRAPH_TITLE = os.getenv("GRAPH_DEFAULT_TITLE", "Nexus Post")
+DEFAULT_AUTHOR_NAME = os.getenv("GRAPH_DEFAULT_AUTHOR", "Nexus Node Router")
+DEFAULT_AUTHOR_URL = os.getenv("GRAPH_DEFAULT_AUTHOR_URL", "https://t.me")
 
 
 def _slug_preview(title: str) -> str:
@@ -21,24 +34,34 @@ def _slug_preview(title: str) -> str:
 
 
 async def _upload_to_catbox(file_path: str) -> str:
-    async with aiohttp.ClientSession() as session:
+    filename = os.path.basename(file_path)
+    # Read bytes before closing so aiohttp never hits a closed file handle.
+    with open(file_path, "rb") as f:
+        payload_bytes = f.read()
+
+    timeout = aiohttp.ClientTimeout(total=120)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
         data = aiohttp.FormData()
         data.add_field("reqtype", "fileupload")
-        with open(file_path, "rb") as f:
-            data.add_field("fileToUpload", f, filename=os.path.basename(file_path))
-        async with session.post("https://catbox.moe/user/api.php", data=data, timeout=60) as resp:
+        data.add_field(
+            "fileToUpload",
+            payload_bytes,
+            filename=filename,
+            content_type="application/octet-stream",
+        )
+        async with session.post("https://catbox.moe/user/api.php", data=data) as resp:
             url = (await resp.text()).strip()
             if resp.status != 200 or not url.startswith("http"):
-                raise RuntimeError(f"Media upload failed: {url}")
+                raise RuntimeError(f"Media upload failed ({resp.status}): {url}")
             return url
 
 
-async def _create_graph_account(short_name: str = "LinkSharing") -> str:
-    async with aiohttp.ClientSession() as session:
+async def _create_graph_account(short_name: str = "NexusRouter") -> str:
+    timeout = aiohttp.ClientTimeout(total=30)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
         async with session.post(
             f"{GRAPH_API}/createAccount",
             data={"short_name": short_name, "author_name": short_name},
-            timeout=30,
         ) as resp:
             payload = await resp.json()
             if not payload.get("ok"):
@@ -56,7 +79,7 @@ async def _create_graph_page(
     content = []
     for item in items:
         media_url = item["url"]
-        caption = item.get("caption") or ""
+        caption = (item.get("caption") or "").strip()
         tag = "video" if item["is_video"] else "img"
         content.append({"tag": tag, "attrs": {"src": media_url}})
         if caption:
@@ -70,8 +93,9 @@ async def _create_graph_page(
         "content": content,
         "return_content": False,
     }
-    async with aiohttp.ClientSession() as session:
-        async with session.post(f"{GRAPH_API}/createPage", json=payload, timeout=30) as resp:
+    timeout = aiohttp.ClientTimeout(total=30)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        async with session.post(f"{GRAPH_API}/createPage", json=payload) as resp:
             data = await resp.json()
             if not data.get("ok"):
                 raise RuntimeError(f"Graph createPage failed: {data}")
@@ -84,20 +108,24 @@ async def cancel_graph_flow(client: Client, message: Message):
         return
     uid = message.from_user.id
     if GRAPH_SESSIONS.pop(uid, None):
-        await message.reply_text("Current `/create` session cancel kar diya gaya hai.")
+        await message.reply_text("Active <code>/create</code> session cancelled.", parse_mode=ParseMode.HTML)
     else:
-        await message.reply_text("Koi active session nahi chal raha.")
+        await message.reply_text("No active Graph post session found.", parse_mode=ParseMode.HTML)
 
 
-@Client.on_message(filters.private & filters.command("create"))
-async def start_create_graph(client: Client, message: Message):
-    if not message.from_user:
+@Client.on_message(filters.private & filters.command("settitle"))
+async def set_graph_title(client: Client, message: Message):
+    if not message.from_user or not message.text:
         return
-    uid = message.from_user.id
-    GRAPH_SESSIONS[uid] = {"step": "title", "title": "", "items": []}
+    parts = message.text.split(maxsplit=1)
+    if len(parts) < 2 or not parts[1].strip():
+        await message.reply_text("Usage: <code>/settitle Your Post Title</code>", parse_mode=ParseMode.HTML)
+        return
+    title = parts[1].strip()
+    USER_TITLES[message.from_user.id] = title
     await message.reply_text(
-        "Post ka **Title** bhejo (isi se link ka slug banega, jaise `Premium Post`).\n"
-        "Cancel karne ke liye `/cancel` bhejo."
+        f"Default Graph title updated to <b>{title}</b> (slug preview: <code>{_slug_preview(title)}</code>).",
+        parse_mode=ParseMode.HTML,
     )
 
 
@@ -105,16 +133,36 @@ async def start_create_graph(client: Client, message: Message):
 async def set_graph_author(client: Client, message: Message):
     if not message.from_user or not message.text:
         return
-    uid = message.from_user.id
-    args = message.text.split(maxsplit=1)
-    if len(args) < 2:
-        await message.reply_text("Usage: `/setauthor Author Name | https://t.me/channel`")
+    parts = message.text.split(maxsplit=1)
+    if len(parts) < 2:
+        await message.reply_text(
+            "Usage: <code>/setauthor Author Name | https://t.me/channel</code>",
+            parse_mode=ParseMode.HTML,
+        )
         return
-    parts = [p.strip() for p in args[1].split("|", 1)]
-    name = parts[0]
-    url = parts[1] if len(parts) > 1 and parts[1].startswith("http") else "https://t.me"
-    USER_AUTHORS[uid] = (name, url)
-    await message.reply_text(f"Author set ho gaya: **{name}**")
+    split_val = [p.strip() for p in parts[1].split("|", 1)]
+    name = split_val[0] or DEFAULT_AUTHOR_NAME
+    url = (
+        split_val[1]
+        if len(split_val) > 1 and split_val[1].startswith(("http://", "https://"))
+        else DEFAULT_AUTHOR_URL
+    )
+    USER_AUTHORS[message.from_user.id] = (name, url)
+    await message.reply_text(f"Graph author set to <b>{name}</b>.", parse_mode=ParseMode.HTML)
+
+
+@Client.on_message(filters.private & filters.command("create"))
+async def start_create_graph(client: Client, message: Message):
+    if not message.from_user:
+        return
+    uid = message.from_user.id
+    title = USER_TITLES.get(uid, DEFAULT_GRAPH_TITLE)
+    GRAPH_SESSIONS[uid] = {"title": title, "items": []}
+    await message.reply_text(
+        f"Session started with title <b>{title}</b> (<code>{_slug_preview(title)}</code>).\n"
+        "Send your photo, GIF, or video (with optional caption). Send multiple items, then run <code>/done</code> or <code>/cancel</code>.",
+        parse_mode=ParseMode.HTML,
+    )
 
 
 @Client.on_message(filters.private & filters.command("done"))
@@ -123,17 +171,17 @@ async def finish_create_graph(client: Client, message: Message):
         return
     uid = message.from_user.id
     session = GRAPH_SESSIONS.get(uid)
-    if not session or session["step"] != "media":
-        await message.reply_text("Pehle `/create` se post start karo.")
+    if not session:
+        await message.reply_text("Start a session first with <code>/create</code>.", parse_mode=ParseMode.HTML)
         return
     if not session["items"]:
-        await message.reply_text("Kam se kam 1 media item bhejo ya `/cancel` karo.")
+        await message.reply_text("Send at least one media item first, or run <code>/cancel</code>.", parse_mode=ParseMode.HTML)
         return
 
-    status = await message.reply_text("Graph.org page publish ho raha hai...")
+    status = await message.reply_text("Publishing Graph.org page...", parse_mode=ParseMode.HTML)
     try:
         token = os.getenv("GRAPH_TOKEN") or await _create_graph_account()
-        author_name, author_url = USER_AUTHORS.get(uid, ("Graph Bot", "https://t.me"))
+        author_name, author_url = USER_AUTHORS.get(uid, (DEFAULT_AUTHOR_NAME, DEFAULT_AUTHOR_URL))
         page = await _create_graph_page(
             access_token=token,
             title=session["title"],
@@ -151,9 +199,9 @@ async def finish_create_graph(client: Client, message: Message):
                 [InlineKeyboardButton("Create Another", callback_data="graph_recreate")],
             ]
         )
-        await status.edit_text(f"Post ready hai:\n`{url}`", reply_markup=buttons)
-    except Exception as e:
-        await status.edit_text(f"Error: `{e}`")
+        await status.edit_text(f"Graph post published:\n<code>{url}</code>", reply_markup=buttons, parse_mode=ParseMode.HTML)
+    except Exception as exc:
+        await status.edit_text(f"Publish failed: <code>{exc}</code>", parse_mode=ParseMode.HTML)
 
 
 @Client.on_message(filters.private & filters.command("myposts"))
@@ -163,25 +211,32 @@ async def my_graph_posts(client: Client, message: Message):
     uid = message.from_user.id
     posts = USER_POSTS.get(uid, [])[-10:]
     if not posts:
-        await message.reply_text("Abhi tak koi Graph post save nahi hai.")
+        await message.reply_text("No Graph posts saved yet.", parse_mode=ParseMode.HTML)
         return
-    lines = [f"{i+1}. [{p['title']}]({p['url']})" for i, p in enumerate(reversed(posts))]
-    await message.reply_text("\n".join(lines), disable_web_page_preview=True)
+    lines = [
+        f"{idx + 1}. <a href=\"{p['url']}\">{p['title']}</a>"
+        for idx, p in enumerate(reversed(posts))
+    ]
+    await message.reply_text("\n".join(lines), parse_mode=ParseMode.HTML, disable_web_page_preview=True)
 
 
 @Client.on_callback_query(filters.regex("^graph_recreate$"))
-async def cb_recreate(client: Client, query):
+async def cb_recreate(client: Client, query: CallbackQuery):
     if not query.from_user:
         return
     uid = query.from_user.id
-    GRAPH_SESSIONS[uid] = {"step": "title", "title": "", "items": []}
+    title = USER_TITLES.get(uid, DEFAULT_GRAPH_TITLE)
+    GRAPH_SESSIONS[uid] = {"title": title, "items": []}
     await query.answer()
-    await query.message.reply_text("Naya **Title** bhejo (ya `/cancel`).")
+    await query.message.reply_text(
+        f"New session started with title <b>{title}</b>. Send media or run <code>/cancel</code>.",
+        parse_mode=ParseMode.HTML,
+    )
 
 
 @Client.on_message(
     filters.private
-    & ~filters.command(["create", "cancel", "done", "setauthor", "myposts"]),
+    & ~filters.command(["create", "cancel", "done", "setauthor", "settitle", "myposts"]),
     group=1,
 )
 async def handle_graph_flow(client: Client, message: Message):
@@ -192,38 +247,37 @@ async def handle_graph_flow(client: Client, message: Message):
     if not session:
         return
 
-    if session["step"] == "title":
-        if not message.text:
-            await message.reply_text("Text title bhejo ya `/cancel`.")
-            return
-        title = message.text.strip()
-        session["title"] = title
-        session["step"] = "media"
+    media = message.photo or message.animation or message.video or message.document
+    if not media:
         await message.reply_text(
-            f"Title set: **{title}** (preview slug: `{_slug_preview(title)}`)\n"
-            "Ab photo, GIF, ya video bhejo (caption ke sath). Multiple ke liye bhejte raho, phir `/done`."
+            "Send a photo, GIF, or video with caption, <code>/done</code> to publish, or <code>/cancel</code>.",
+            parse_mode=ParseMode.HTML,
         )
         return
 
-    media = message.photo or message.animation or message.video or message.document
-    if not media:
-        await message.reply_text("Photo/GIF/Video bhejo, `/done` se publish karo, ya `/cancel`.")
-        return
-
-    wait = await message.reply_text("Media upload ho raha hai...")
-    local_path = await message.download()
+    wait = await message.reply_text("Uploading media...", parse_mode=ParseMode.HTML)
+    local_path = None
     try:
+        local_path = await message.download()
         url = await _upload_to_catbox(local_path)
         is_video = bool(
             message.video
             or (message.document and (message.document.mime_type or "").startswith("video/"))
         )
-        session["items"].append({"url": url, "caption": message.caption or "", "is_video": is_video})
+        session["items"].append({
+            "url": url,
+            "caption": message.caption or "",
+            "is_video": is_video,
+        })
         await wait.edit_text(
-            f"Added ({len(session['items'])}). Aur media bhejo ya publish ke liye `/done`."
+            f"Added item #{len(session['items'])}. Send more media or run <code>/done</code>.",
+            parse_mode=ParseMode.HTML,
         )
-    except Exception as e:
-        await wait.edit_text(f"Upload fail: `{e}`")
+    except Exception as exc:
+        await wait.edit_text(f"Upload failed: <code>{exc}</code>", parse_mode=ParseMode.HTML)
     finally:
         if local_path and os.path.exists(local_path):
-            os.remove(local_path)
+            try:
+                os.remove(local_path)
+            except OSError:
+                pass
