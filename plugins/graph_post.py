@@ -17,14 +17,16 @@ except Exception:
     async def is_staff(user_id: int) -> bool:
         return bool(user_id and (user_id == OWNER_ID or user_id in ADMINS))
 
-# user_id -> {"title": str, "items": list[dict]}
+# user_id -> {"title": str, "headline": str, "items": list[dict]}
 GRAPH_SESSIONS: Dict[int, Dict] = {}
 USER_AUTHORS: Dict[int, Tuple[str, str]] = {}
 USER_TITLES: Dict[int, str] = {}
+USER_HEADLINES: Dict[int, str] = {}
 USER_POSTS: Dict[int, List[Dict]] = {}
 
 GRAPH_API = "https://api.graph.org"
 DEFAULT_GRAPH_TITLE = os.getenv("GRAPH_DEFAULT_TITLE", "Nexus Post")
+DEFAULT_GRAPH_HEADLINE = os.getenv("GRAPH_DEFAULT_HEADLINE", "")
 DEFAULT_AUTHOR_NAME = os.getenv("GRAPH_DEFAULT_AUTHOR", "Nexus Node Router")
 DEFAULT_AUTHOR_URL = os.getenv(
     "GRAPH_DEFAULT_AUTHOR_URL",
@@ -59,7 +61,6 @@ def _extract_links(text: str) -> List[str]:
 
 
 def _caption_to_nodes(caption: str) -> List[object]:
-    """Convert caption text (including HTML <a> tags and raw URLs) into Graph.org nodes."""
     if not caption or not caption.strip():
         return []
 
@@ -150,6 +151,7 @@ async def _create_graph_account(short_name: str = "NexusRouter") -> str:
 async def _create_graph_page(
     access_token: str,
     title: str,
+    headline: str,
     author_name: str,
     author_url: str,
     items: List[Dict],
@@ -163,6 +165,9 @@ async def _create_graph_page(
                 {"tag": "a", "attrs": {"href": author_url}, "children": [author_name]},
             ],
         })
+
+    if headline and headline.strip():
+        content.append({"tag": "h3", "children": [headline.strip()]})
 
     for item in items:
         media_url = item["url"]
@@ -224,6 +229,34 @@ async def set_graph_title(client: Client, message: Message):
     )
 
 
+@Client.on_message(filters.private & filters.command("setheadline"))
+async def set_graph_headline(client: Client, message: Message):
+    if not await _require_admin(message) or not message.text:
+        return
+    parts = message.text.split(maxsplit=1)
+    if len(parts) < 2 or not parts[1].strip():
+        await message.reply_text(
+            "Usage: <code>/setheadline Your Headline</code> (or <code>/setheadline clear</code>)",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+    headline = parts[1].strip()
+    uid = message.from_user.id
+    if headline.lower() == "clear":
+        USER_HEADLINES.pop(uid, None)
+        if uid in GRAPH_SESSIONS:
+            GRAPH_SESSIONS[uid]["headline"] = ""
+        await message.reply_text("Default Graph headline cleared.", parse_mode=ParseMode.HTML)
+        return
+    USER_HEADLINES[uid] = headline
+    if uid in GRAPH_SESSIONS:
+        GRAPH_SESSIONS[uid]["headline"] = headline
+    await message.reply_text(
+        f"Graph headline set to <b>{html.escape(headline)}</b>.",
+        parse_mode=ParseMode.HTML,
+    )
+
+
 @Client.on_message(filters.private & filters.command("setauthor"))
 async def set_graph_author(client: Client, message: Message):
     if not await _require_admin(message) or not message.text:
@@ -255,10 +288,12 @@ async def start_create_graph(client: Client, message: Message):
         return
     uid = message.from_user.id
     title = USER_TITLES.get(uid, DEFAULT_GRAPH_TITLE)
-    GRAPH_SESSIONS[uid] = {"title": title, "items": []}
+    headline = USER_HEADLINES.get(uid, DEFAULT_GRAPH_HEADLINE)
+    GRAPH_SESSIONS[uid] = {"title": title, "headline": headline, "items": []}
+    headline_line = f"\nHeadline: <b>{html.escape(headline)}</b>" if headline else ""
     await message.reply_text(
-        f"Session started with title <b>{html.escape(title)}</b> (<code>{_slug_preview(title)}</code>).\n"
-        "Send photos, GIFs, or videos with captions (links will be auto-detected and made clickable). "
+        f"Session started with title <b>{html.escape(title)}</b> (<code>{_slug_preview(title)}</code>).{headline_line}\n"
+        "Send photos, GIFs, or videos with captions (links are auto-detected and clickable). "
         "Run <code>/done</code> to publish or <code>/cancel</code> to abort.",
         parse_mode=ParseMode.HTML,
     )
@@ -284,6 +319,7 @@ async def finish_create_graph(client: Client, message: Message):
         page = await _create_graph_page(
             access_token=token,
             title=session["title"],
+            headline=session.get("headline", ""),
             author_name=author_name,
             author_url=author_url,
             items=session["items"],
@@ -341,7 +377,8 @@ async def cb_recreate(client: Client, query: CallbackQuery):
         return await query.answer("Admin access required.", show_alert=True)
     uid = query.from_user.id
     title = USER_TITLES.get(uid, DEFAULT_GRAPH_TITLE)
-    GRAPH_SESSIONS[uid] = {"title": title, "items": []}
+    headline = USER_HEADLINES.get(uid, DEFAULT_GRAPH_HEADLINE)
+    GRAPH_SESSIONS[uid] = {"title": title, "headline": headline, "items": []}
     await query.answer()
     await query.message.reply_text(
         f"New session started with title <b>{html.escape(title)}</b>. Send media or run <code>/cancel</code>.",
@@ -352,7 +389,7 @@ async def cb_recreate(client: Client, query: CallbackQuery):
 @Client.on_message(
     filters.private
     & ~filters.command([
-        "create", "cancel", "done", "setauthor", "settitle", "myposts", "checklinks"
+        "create", "cancel", "done", "setauthor", "settitle", "setheadline", "myposts", "checklinks"
     ]),
     group=1,
 )
