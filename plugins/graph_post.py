@@ -1,18 +1,16 @@
 import os
 import re
+from typing import Dict, List, Tuple
+
 import aiohttp
 from pyrogram import Client, filters
-from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, Message
-
-from typing import Dict, List
-
-SESSIONS: Dict[int, Dict] = {}
+from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 # user_id -> {"step": "title" | "media", "title": str, "items": list[dict]}
-SESSIONS: dict[int, dict] = {}
+GRAPH_SESSIONS: Dict[int, Dict] = {}
 # Fallback in-memory store (replace with your database/database.py helpers)
-USER_AUTHORS: dict[int, tuple[str, str]] = {}
-USER_POSTS: dict[int, list[dict]] = {}
+USER_AUTHORS: Dict[int, Tuple[str, str]] = {}
+USER_POSTS: Dict[int, List[Dict]] = {}
 
 GRAPH_API = "https://api.graph.org"
 
@@ -53,8 +51,8 @@ async def _create_graph_page(
     title: str,
     author_name: str,
     author_url: str,
-    items: list[dict],
-) -> dict:
+    items: List[Dict],
+) -> Dict:
     content = []
     for item in items:
         media_url = item["url"]
@@ -82,8 +80,10 @@ async def _create_graph_page(
 
 @Client.on_message(filters.private & filters.command("cancel"))
 async def cancel_graph_flow(client: Client, message: Message):
+    if not message.from_user:
+        return
     uid = message.from_user.id
-    if SESSIONS.pop(uid, None):
+    if GRAPH_SESSIONS.pop(uid, None):
         await message.reply_text("Current `/create` session cancel kar diya gaya hai.")
     else:
         await message.reply_text("Koi active session nahi chal raha.")
@@ -91,8 +91,10 @@ async def cancel_graph_flow(client: Client, message: Message):
 
 @Client.on_message(filters.private & filters.command("create"))
 async def start_create_graph(client: Client, message: Message):
+    if not message.from_user:
+        return
     uid = message.from_user.id
-    SESSIONS[uid] = {"step": "title", "title": "", "items": []}
+    GRAPH_SESSIONS[uid] = {"step": "title", "title": "", "items": []}
     await message.reply_text(
         "Post ka **Title** bhejo (isi se link ka slug banega, jaise `Premium Post`).\n"
         "Cancel karne ke liye `/cancel` bhejo."
@@ -101,6 +103,8 @@ async def start_create_graph(client: Client, message: Message):
 
 @Client.on_message(filters.private & filters.command("setauthor"))
 async def set_graph_author(client: Client, message: Message):
+    if not message.from_user or not message.text:
+        return
     uid = message.from_user.id
     args = message.text.split(maxsplit=1)
     if len(args) < 2:
@@ -115,8 +119,10 @@ async def set_graph_author(client: Client, message: Message):
 
 @Client.on_message(filters.private & filters.command("done"))
 async def finish_create_graph(client: Client, message: Message):
+    if not message.from_user:
+        return
     uid = message.from_user.id
-    session = SESSIONS.get(uid)
+    session = GRAPH_SESSIONS.get(uid)
     if not session or session["step"] != "media":
         await message.reply_text("Pehle `/create` se post start karo.")
         return
@@ -137,7 +143,7 @@ async def finish_create_graph(client: Client, message: Message):
         )
         url = page["url"]
         USER_POSTS.setdefault(uid, []).append({"title": session["title"], "url": url})
-        SESSIONS.pop(uid, None)
+        GRAPH_SESSIONS.pop(uid, None)
 
         buttons = InlineKeyboardMarkup(
             [
@@ -152,6 +158,8 @@ async def finish_create_graph(client: Client, message: Message):
 
 @Client.on_message(filters.private & filters.command("myposts"))
 async def my_graph_posts(client: Client, message: Message):
+    if not message.from_user:
+        return
     uid = message.from_user.id
     posts = USER_POSTS.get(uid, [])[-10:]
     if not posts:
@@ -163,19 +171,24 @@ async def my_graph_posts(client: Client, message: Message):
 
 @Client.on_callback_query(filters.regex("^graph_recreate$"))
 async def cb_recreate(client: Client, query):
+    if not query.from_user:
+        return
     uid = query.from_user.id
-    SESSIONS[uid] = {"step": "title", "title": "", "items": []}
+    GRAPH_SESSIONS[uid] = {"step": "title", "title": "", "items": []}
     await query.answer()
     await query.message.reply_text("Naya **Title** bhejo (ya `/cancel`).")
 
 
 @Client.on_message(
     filters.private
-    & ~filters.command(["create", "cancel", "done", "setauthor", "myposts"])
+    & ~filters.command(["create", "cancel", "done", "setauthor", "myposts"]),
+    group=1,
 )
 async def handle_graph_flow(client: Client, message: Message):
+    if not message.from_user:
+        return
     uid = message.from_user.id
-    session = SESSIONS.get(uid)
+    session = GRAPH_SESSIONS.get(uid)
     if not session:
         return
 
@@ -201,7 +214,10 @@ async def handle_graph_flow(client: Client, message: Message):
     local_path = await message.download()
     try:
         url = await _upload_to_catbox(local_path)
-        is_video = bool(message.video or (message.document and (message.document.mime_type or "").startswith("video/")))
+        is_video = bool(
+            message.video
+            or (message.document and (message.document.mime_type or "").startswith("video/"))
+        )
         session["items"].append({"url": url, "caption": message.caption or "", "is_video": is_video})
         await wait.edit_text(
             f"Added ({len(session['items'])}). Aur media bhejo ya publish ke liye `/done`."
