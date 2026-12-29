@@ -2,7 +2,7 @@
 import asyncio
 from pyrogram import Client, filters
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
-from pyrogram.enums import ParseMode, ButtonStyle
+from pyrogram.enums import ParseMode
 from pyrogram.errors import FloodWait, UserIsBlocked, InputUserDeactivated
 
 from database.database import (
@@ -29,14 +29,9 @@ def pe(key: str, fallback: str = "✨") -> str:
     eid = EMOJI.get(key, 5368324170671202286)
     return f"<emoji id=\"{eid}\">{fallback}</emoji>"
 
-def btn(text: str, callback_data: str, emoji_key: str, fallback_icon: str, style=None) -> InlineKeyboardButton:
-    eid = EMOJI.get(emoji_key)
-    kwargs = {"callback_data": callback_data}
-    if eid:
-        kwargs["icon_custom_emoji_id"] = int(eid)
-    if style:
-        kwargs["style"] = style
-    return InlineKeyboardButton(f"{fallback_icon} {text}", **kwargs)
+def btn(text: str, callback_data: str, fallback_icon: str = "") -> InlineKeyboardButton:
+    label = f"{fallback_icon} {text}".strip() if fallback_icon else text
+    return InlineKeyboardButton(label, callback_data=callback_data)
 
 async def is_staff(user_id: int) -> bool:
     if not user_id:
@@ -47,10 +42,9 @@ async def is_staff(user_id: int) -> bool:
 
 GRAPH_START_TEXT = (
     f"<blockquote>{pe('bolt', '⚡')} <b>Gʀᴀᴘʜ Pᴏsᴛ Bᴜɪʟᴅᴇʀ (Aᴅᴍɪɴ Oɴʟʏ)</b>\n\n"
-    f"Publish photos, GIFs, and videos with clickable caption links to <b>Graph.org</b> "
-    f"using a pre-configured title and author link.\n\n"
+    f"Publish photos, GIFs, and videos with clickable caption links and headlines to <b>Graph.org</b>.\n\n"
     f"• {pe('check', '✅')} <b>Clickable Caption Links</b> &amp; auto link detection\n"
-    f"• {pe('megaphone', '📰')} <b>Multi-Item Pages</b> (<code>/create</code> → media → <code>/done</code>)\n"
+    f"• {pe('megaphone', '📰')} <b>Headlines &amp; Multi-Item Pages</b> (<code>/setheadline</code>, <code>/create</code> → <code>/done</code>)\n"
     f"• {pe('gear', '✍️')} <b>Author Link</b> (<code>/setauthor Name | https://...</code>)</blockquote>"
 )
 
@@ -63,6 +57,7 @@ GRAPH_HELP_TEXT = (
     f"• <code>/done</code> — Publish current Graph.org post\n"
     f"• <code>/cancel</code> — Cancel active session\n"
     f"• <code>/settitle [Title]</code> — Set default page title\n"
+    f"• <code>/setheadline [Headline]</code> — Set headline (or <code>clear</code>)\n"
     f"• <code>/setauthor [Name | URL]</code> — Set author name and link\n"
     f"• <code>/checklinks</code> — Detect URLs in text or replied message\n"
     f"• <code>/myposts</code> — View recent published links\n"
@@ -73,11 +68,11 @@ GRAPH_HELP_TEXT = (
 def get_start_markup():
     return InlineKeyboardMarkup([
         [
-            btn("Security Clearance", "gp_admins", "shield", "🔐", ButtonStyle.SUCCESS),
-            btn("Stats", "gp_stats", "stats", "📊")
+            btn("Security Clearance", "gp_admins", "🔐"),
+            btn("Stats", "gp_stats", "📊")
         ],
-        [btn("Documentation", "help_cb", "gear", "📖")],
-        [btn("Close", "close_cb", "cross", "✖️", ButtonStyle.DANGER)]
+        [btn("Help", "help_cb", "📖")],
+        [btn("Close", "close_cb", "✖️")]
     ])
 
 @Client.on_message(filters.command("start") & filters.private)
@@ -95,7 +90,7 @@ async def start_command(client: Client, message: Message):
 async def help_command(client: Client, message: Message):
     if not message.from_user or not await is_staff(message.from_user.id):
         return
-    markup = InlineKeyboardMarkup([[btn("Back to Start", "start_cb", "back", "⬅️")]])
+    markup = InlineKeyboardMarkup([[btn("Back to Start", "start_cb", "⬅️")]])
     await message.reply(GRAPH_HELP_TEXT, reply_markup=markup, parse_mode=ParseMode.HTML)
 
 @Client.on_callback_query(filters.regex("^(start_cb|help_cb|close_cb|gp_stats)$"))
@@ -112,7 +107,7 @@ async def basic_nav_callbacks(client: Client, query: CallbackQuery):
         except Exception:
             await query.message.edit_text(GRAPH_START_TEXT, reply_markup=markup, parse_mode=ParseMode.HTML)
     elif data == "help_cb":
-        markup = InlineKeyboardMarkup([[btn("Back to Start", "start_cb", "back", "⬅️")]])
+        markup = InlineKeyboardMarkup([[btn("Back to Start", "start_cb", "⬅️")]])
         try:
             await query.message.edit_caption(GRAPH_HELP_TEXT, reply_markup=markup, parse_mode=ParseMode.HTML)
         except Exception:
@@ -135,10 +130,10 @@ async def gp_admins_ui(client: Client, query: CallbackQuery):
     )
     markup = InlineKeyboardMarkup([
         [
-            btn("Add Admin", "gp_add_admin", "check", "➕", ButtonStyle.SUCCESS),
-            btn("Remove Admin", "gp_rem_admin", "cross", "➖", ButtonStyle.DANGER)
+            btn("Add Admin", "gp_add_admin", "➕"),
+            btn("Remove Admin", "gp_rem_admin", "➖")
         ],
-        [btn("Back to Start", "start_cb", "back", "⬅️")]
+        [btn("Back to Start", "start_cb", "⬅️")]
     ])
     try:
         await query.message.edit_caption(text, reply_markup=markup, parse_mode=ParseMode.HTML)
@@ -155,7 +150,7 @@ async def gp_ask_admin_id(client: Client, query: CallbackQuery):
         if query.data == "gp_add_admin" else
         f"<blockquote>{pe('cross', '➖')} <b>Rᴇᴍᴏᴠᴇ Aᴅᴍɪɴ</b>\n\nSend the User ID to revoke:</blockquote>"
     )
-    markup = InlineKeyboardMarkup([[btn("Cancel", "gp_admins", "back", "⬅️", ButtonStyle.DANGER)]])
+    markup = InlineKeyboardMarkup([[btn("Cancel", "gp_admins", "⬅️")]])
     try:
         await query.message.edit_caption(prompt, reply_markup=markup, parse_mode=ParseMode.HTML)
     except Exception:
@@ -180,7 +175,7 @@ async def admin_commands(client: Client, message: Message):
     filters.private
     & ~filters.command([
         "start", "help", "broadcast", "addadmin", "deladmin", "removeadmin",
-        "create", "done", "cancel", "settitle", "setauthor", "myposts", "checklinks"
+        "create", "done", "cancel", "settitle", "setheadline", "setauthor", "myposts", "checklinks"
     ]),
     group=-3
 )
@@ -196,7 +191,7 @@ async def catch_admin_inputs(client: Client, message: Message):
     except ValueError:
         await message.reply("Invalid User ID.")
         return message.stop_propagation()
-    markup = InlineKeyboardMarkup([[btn("Back to Admins", "gp_admins", "back", "⬅️")]])
+    markup = InlineKeyboardMarkup([[btn("Back to Admins", "gp_admins", "⬅️")]])
     if action == "gp_add_admin":
         await add_admin(target_id)
         await message.reply(f"Admin added: <code>{target_id}</code>", reply_markup=markup, parse_mode=ParseMode.HTML)
